@@ -2479,7 +2479,7 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 121,
     name: 'Mega Starmie',
     stats: {
-      atk: 303,
+      atk: 276,
       def: 229,
       sta: 155,
     },
