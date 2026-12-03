@@ -1676,7 +1676,7 @@ export const POKEDEX: Pokemon[] = [
   },
   {
     id: 'slowbro_galarian',
-    dexNumber: 79,
+    dexNumber: 80,
     name: 'Slowbro (Galarian)',
     stats: {
       atk: 182,
@@ -3952,7 +3952,7 @@ export const POKEDEX: Pokemon[] = [
   },
   {
     id: 'slowking_galarian',
-    dexNumber: 79,
+    dexNumber: 199,
     name: 'Slowking (Galarian)',
     stats: {
       atk: 190,
@@ -7276,7 +7276,7 @@ export const POKEDEX: Pokemon[] = [
       def: 268,
       sta: 218,
     },
-    types: ['fire', 'ground'],
+    types: ['ground', 'fire'],
     family: {
       id: 'groudon',
       stage: 2,
@@ -13201,7 +13201,7 @@ export const POKEDEX: Pokemon[] = [
   },
   {
     id: 'goodra_hisuian',
-    dexNumber: 760,
+    dexNumber: 706,
     name: 'Goodra (Hisuian)',
     stats: {
       atk: 211,
@@ -16981,7 +16981,7 @@ export const POKEDEX: Pokemon[] = [
   },
   {
     id: 'oinkologne_female',
-    dexNumber: 916.1,
+    dexNumber: 916,
     name: 'Oinkologne (Female)',
     stats: {
       atk: 169,
@@ -17734,9 +17734,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 964,
     name: 'Palafin (Hero)',
     stats: {
-      atk: 293,
-      def: 179,
-      sta: 205,
+      atk: 322,
+      def: 196,
+      sta: 225,
     },
     types: ['water'],
     family: {
@@ -18064,9 +18064,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 984,
     name: 'Great Tusk',
     stats: {
-      atk: 226,
-      def: 190,
-      sta: 229,
+      atk: 249,
+      def: 209,
+      sta: 251,
     },
     types: ['ground', 'fighting'],
     family: {
@@ -18184,9 +18184,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 992,
     name: 'Iron Hands',
     stats: {
-      atk: 223,
-      def: 161,
-      sta: 291,
+      atk: 245,
+      def: 177,
+      sta: 319,
     },
     types: ['fighting', 'electric'],
     family: {
@@ -18379,8 +18379,8 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1003,
     name: 'Ting-Lu',
     stats: {
-      atk: 193,
-      def: 210,
+      atk: 194,
+      def: 203,
       sta: 321,
     },
     types: ['dark', 'ground'],
@@ -18409,9 +18409,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1005,
     name: 'Roaring Moon',
     stats: {
-      atk: 254,
-      def: 178,
-      sta: 213,
+      atk: 280,
+      def: 196,
+      sta: 233,
     },
     types: ['dragon', 'dark'],
     family: {
@@ -18469,9 +18469,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1009,
     name: 'Walking Wake',
     stats: {
-      atk: 256,
-      def: 188,
-      sta: 223,
+      atk: 233,
+      def: 171,
+      sta: 203,
     },
     types: ['water', 'dragon'],
     family: {
@@ -18484,9 +18484,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1010,
     name: 'Iron Leaves',
     stats: {
-      atk: 259,
-      def: 213,
-      sta: 207,
+      atk: 236,
+      def: 194,
+      sta: 189,
     },
     types: ['grass', 'psychic'],
     family: {
@@ -18544,9 +18544,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1014,
     name: 'Okidogi',
     stats: {
-      atk: 241,
-      def: 210,
-      sta: 204,
+      atk: 220,
+      def: 191,
+      sta: 186,
     },
     types: ['poison', 'fighting'],
     family: {
@@ -18559,9 +18559,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1015,
     name: 'Munkidori',
     stats: {
-      atk: 261,
-      def: 172,
-      sta: 204,
+      atk: 238,
+      def: 157,
+      sta: 186,
     },
     types: ['poison', 'psychic'],
     family: {
@@ -18574,9 +18574,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1016,
     name: 'Fezandipiti',
     stats: {
-      atk: 185,
-      def: 228,
-      sta: 204,
+      atk: 169,
+      def: 208,
+      sta: 186,
     },
     types: ['poison', 'fairy'],
     family: {
@@ -18589,9 +18589,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1017,
     name: 'Ogerpon',
     stats: {
-      atk: 241,
-      def: 196,
-      sta: 190,
+      atk: 219,
+      def: 178,
+      sta: 173,
     },
     types: ['grass'],
     family: {
@@ -18634,9 +18634,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1020,
     name: 'Gouging Fire',
     stats: {
-      atk: 225,
-      def: 228,
-      sta: 233,
+      atk: 205,
+      def: 208,
+      sta: 213,
     },
     types: ['fire', 'dragon'],
     family: {
@@ -18664,9 +18664,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1022,
     name: 'Iron Boulder',
     stats: {
-      atk: 249,
-      def: 214,
-      sta: 207,
+      atk: 227,
+      def: 195,
+      sta: 189,
     },
     types: ['rock', 'psychic'],
     family: {
@@ -18679,9 +18679,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1023,
     name: 'Iron Crown',
     stats: {
-      atk: 243,
-      def: 220,
-      sta: 207,
+      atk: 221,
+      def: 200,
+      sta: 189,
     },
     types: ['steel', 'psychic'],
     family: {
@@ -18739,9 +18739,9 @@ export const POKEDEX: Pokemon[] = [
     dexNumber: 1025,
     name: 'Pecharunt',
     stats: {
-      atk: 181,
-      def: 273,
-      sta: 204,
+      atk: 164,
+      def: 248,
+      sta: 186,
     },
     types: ['poison', 'ghost'],
     family: {
