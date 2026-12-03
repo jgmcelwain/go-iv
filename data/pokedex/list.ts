@@ -6121,7 +6121,7 @@ export const POKEDEX: Pokemon[] = [
       def: 79,
       sta: 155,
     },
-    types: ['fire', 'ground'],
+    types: ['ground', 'fire'],
     family: {
       id: 'numel',
       stage: 1,
@@ -6136,7 +6136,7 @@ export const POKEDEX: Pokemon[] = [
       def: 136,
       sta: 172,
     },
-    types: ['fire', 'ground'],
+    types: ['ground', 'fire'],
     family: {
       id: 'numel',
       stage: 2,
@@ -6151,7 +6151,7 @@ export const POKEDEX: Pokemon[] = [
       def: 183,
       sta: 172,
     },
-    types: ['fire', 'ground'],
+    types: ['ground', 'fire'],
     family: {
       id: 'numel',
       stage: 3,
@@ -7276,7 +7276,7 @@ export const POKEDEX: Pokemon[] = [
       def: 268,
       sta: 218,
     },
-    types: ['fire', 'ground'],
+    types: ['ground', 'fire'],
     family: {
       id: 'groudon',
       stage: 2,
