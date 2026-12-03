@@ -1333,7 +1333,7 @@ export const POKEDEX: Pokemon[] = [
     name: 'Mega Alakazam',
     stats: {
       atk: 367,
-      def: 193,
+      def: 207,
       sta: 146,
     },
     types: ['psychic'],
@@ -7276,7 +7276,7 @@ export const POKEDEX: Pokemon[] = [
       def: 268,
       sta: 218,
     },
-    types: ['ground', 'fire'],
+    types: ['fire', 'ground'],
     family: {
       id: 'groudon',
       stage: 2,
@@ -11606,7 +11606,7 @@ export const POKEDEX: Pokemon[] = [
     },
   },
   {
-    id: 'mega_golurk',
+    id: 'golurk_mega',
     dexNumber: 623,
     name: 'Mega Golurk',
     stats: {
