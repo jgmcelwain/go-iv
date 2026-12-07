@@ -40,8 +40,10 @@ $ yarn dev
 
 GOIV.app is made possible by the data and inspiration of other community tools:
 
-- [GO Stadium IV Checker](https://stadiumgaming.gg/rank-checker)
+- [Stadium Gaming IV Checker](https://stadiumgaming.gg/rank-checker)
 - [POGOStat.com](https://pogostat.com)
 - [PVPoke](https://github.com/pvpoke/pvpoke)
+- [PvPIVs.com](https://pvpivs.com)
+- [9db](https://9db.jp/pokemongo/data/5366)
 
 Type icons used in this application are from [duiker101/pokemon-type-svg-icons](https://github.com/duiker101/pokemon-type-svg-icons)

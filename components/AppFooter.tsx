@@ -8,6 +8,28 @@ const AppFooter: FC = () => (
     </p>
 
     <p>
+      Move data and rankings are from{' '}
+      <a
+        href='https://pvpoke.com'
+        rel='noreferrer'
+        target='_blank'
+        className='text-blue-500 dark:text-blue-400 rounded-sm hover:underline focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+      >
+        PvPoke
+      </a>
+      , used under{' '}
+      <a
+        href='https://github.com/pvpoke/pvpoke/blob/master/LICENSE'
+        rel='noreferrer'
+        target='_blank'
+        className='text-blue-500 dark:text-blue-400 rounded-sm hover:underline focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+      >
+        MIT license
+      </a>
+      .
+    </p>
+
+    <p>
       GOIV.app is open source on GitHub -{' '}
       <a
         href='https://github.com/jgmcelwain/go-iv'
