@@ -1,0 +1,2985 @@
+import React, {
+  CSSProperties,
+  FC,
+  Fragment,
+  ReactNode,
+  RefObject,
+  memo,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useEffect,
+  useState,
+  useTransition,
+} from 'react';
+import Head from 'next/head';
+import { useRouter } from 'next/router';
+import { Dialog, Menu, Portal, Transition } from '@headlessui/react';
+import {
+  CheckIcon,
+  DotsVerticalIcon,
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  MinusIcon,
+  PlusIcon,
+  SearchIcon,
+  XIcon,
+} from '@heroicons/react/solid';
+
+import { IV, IV_RANGE } from '../data/iv';
+import { IVFloor, IV_FLOORS } from '../data/ivFloor';
+import { LEAGUES, LeagueCPCap } from '../data/league';
+import { LEVEL_CAPS, LevelCapNumber } from '../data/levelCap';
+import { MOVES, MOVESETS, MoveID } from '../data/moves';
+import {
+  Pokemon,
+  PokemonID,
+  PokemonIVs,
+  getPokemonByID,
+} from '../data/pokedex';
+import { STATS } from '../data/stat';
+import {
+  Battler,
+  Chasing,
+  Criterion,
+  CriterionResult,
+  DamageOption,
+  Hit,
+  canBeShadow,
+  evaluateCriterion,
+  Meta,
+  OPEN_CUP,
+  findBreakpoints,
+  DEFAULT_LEVEL_CAP,
+  IV_PRESET_NAMES,
+  RANK_1,
+  getDefaultHits,
+  getMoves,
+  isFastMove,
+  getIVPresets,
+  withIVPresets,
+  getPvpokeBattleLink,
+  getPvpokeCustomGroup,
+  getSpreads,
+} from '../lib/spreadCalc';
+import { packLinkState, unpackLinkState } from '../lib/linkState';
+import { RankedSpread } from '../lib/generateRankedSpreads';
+import { ivsKey } from '../lib/megaLeagueSpreads';
+import { formatValue } from '../utils/formatValue';
+import { RankedSpreadLevel } from '../components/RankedSpreadLevel';
+import SpeciesTypeIcons from '../components/SpeciesTypeIcons';
+import { SpeciesDropdown } from '../features/iv-guess/species-dropdown';
+
+const MAX_TABLE_ROWS = 100;
+const SIM_HEADING = 'PvPoke';
+const TABLE_COLUMNS = [
+  { heading: 'Rank', width: 'w-[4.25rem]' },
+  { heading: 'IVs', width: 'w-[8.5rem]' },
+  { heading: 'Level', width: 'w-[4rem]' },
+  { heading: 'CP', width: 'w-[3.75rem]' },
+  { heading: 'Attack', width: 'w-[4.75rem]' },
+  { heading: 'Defense', width: 'w-[5.5rem]' },
+  { heading: 'HP', width: 'w-[3.25rem]' },
+  { heading: 'Product', width: 'w-[5.25rem]' },
+  { heading: SIM_HEADING, width: 'w-[5rem]' },
+];
+const STAT_TINT = 'px-1 -mx-1 rounded';
+const GREEN =
+  'text-green-800 bg-green-100 dark:text-green-200 dark:bg-green-900/60';
+const RED = 'text-red-800 bg-red-100 dark:text-red-200 dark:bg-red-900/60';
+const REACHED = `${STAT_TINT} ${GREEN}`;
+const NOT_REACHED = `${STAT_TINT} ${RED}`;
+
+const CARD =
+  'bg-white border border-gray-200 rounded-lg shadow-md shadow-gray-100 dark:bg-gray-800 dark:border-transparent dark:shadow-xl dark:shadow-gray-900';
+const PAGE_TITLE = 'text-2xl font-semibold';
+const DIALOG_TITLE = 'text-lg font-title';
+const HEADING = 'font-title';
+const ITEM_TITLE = 'text-sm font-title';
+const FIELD_LABEL = 'text-xs text-gray-500 dark:text-gray-400';
+const SELECT =
+  'block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900';
+
+const CHASING: { key: Chasing; name: string; hint: string }[] = [
+  {
+    key: 'attack',
+    name: 'Attack',
+    hint: 'Breakpoint (deal more damage)',
+  },
+  {
+    key: 'defense',
+    name: 'Defense',
+    hint: 'Bulkpoint (take less damage)',
+  },
+  {
+    key: 'priority',
+    name: 'CAP',
+    hint: 'Charged attack priority (win ties)',
+  },
+  {
+    key: 'survive',
+    name: 'Survive',
+    hint: 'Enough HP to outlast a run of attacks',
+  },
+];
+
+const chasedStat = (chasing: Chasing): MinimumStat['stat'] =>
+  chasing === 'survive' ? 'sta' : chasing === 'defense' ? 'def' : 'atk';
+
+const statChased = (chasing: Chasing) =>
+  ({ atk: 'Attack', def: 'Defense', sta: 'HP' }[chasedStat(chasing)]);
+
+const MAX_SHIELDS = 2;
+
+type Share = { count: number; total: number };
+
+function formatShare(count: number, total: number) {
+  const share = Math.round((100 * count) / total);
+  if (share === 0 && count > 0) return '<1%';
+  if (share === 100 && count < total) return '>99%';
+  return `${share}%`;
+}
+
+const exactShare = ({ count, total }: Share) => `${count} of ${total} spreads`;
+
+const toCount = (value: unknown) =>
+  Math.min(999, Math.max(0, Math.floor(Number(value)) || 0));
+
+const describeHits = ({ hits = [], shielded = 0 }: Criterion) =>
+  [
+    hits
+      .filter(({ count }) => count > 0)
+      .map(({ move, count }) => `${count} ${MOVES[move]?.name ?? move}`)
+      .join(', '),
+    ...(shielded > 0
+      ? [`${shielded} ${shielded === 1 ? 'shield' : 'shields'}`]
+      : []),
+  ]
+    .filter(Boolean)
+    .join(' + ');
+
+type MinimumStat = {
+  enabled: boolean;
+  stat: 'atk' | 'def' | 'sta';
+  atLeast: number;
+};
+
+const MINIMUM_STATS: { key: MinimumStat['stat']; name: string }[] = [
+  { key: 'atk', name: 'Attack' },
+  { key: 'def', name: 'Defense' },
+  { key: 'sta', name: 'HP' },
+];
+
+const meetsMinimum =
+  ({ stat, atLeast }: MinimumStat) =>
+  (spread: RankedSpread) =>
+    spread.stats[stat].value >= atLeast;
+
+function toMinimum(value: Partial<MinimumStat> | null): MinimumStat[] {
+  const stat = MINIMUM_STATS.find(({ key }) => key === value?.stat)?.key;
+  const atLeast = Number(value?.atLeast);
+  return stat && atLeast > 0
+    ? [{ enabled: value?.enabled !== false, stat, atLeast }]
+    : [];
+}
+
+type TypedIVs = Record<MinimumStat['stat'], string>;
+const NO_IVS: TypedIVs = { atk: '', def: '', sta: '' };
+
+type Choices = {
+  pokemon: PokemonID;
+  shadow: boolean;
+  cp: LeagueCPCap;
+  cap: LevelCapNumber;
+  floor: IVFloor;
+  minimums: MinimumStat[];
+  criteria: Criterion[];
+};
+
+const DEFAULT_CHOICES: Choices = {
+  pokemon: 'cramorant',
+  shadow: false,
+  cp: 1500,
+  cap: 50,
+  floor: 0,
+  minimums: [],
+  criteria: [
+    {
+      enabled: true,
+      opponent: 'clefable',
+      shadow: false,
+      ivs: null,
+      levelCap: DEFAULT_LEVEL_CAP,
+      chasing: 'attack',
+      move: 'PECK',
+      damage: null,
+      attackStage: 0,
+      defenseStage: 0,
+    },
+    {
+      enabled: true,
+      opponent: 'altaria',
+      shadow: false,
+      ivs: { atk: 4, def: 12, sta: 13 },
+      levelCap: DEFAULT_LEVEL_CAP,
+      chasing: 'defense',
+      move: 'DRAGON_BREATH',
+      damage: null,
+      attackStage: 0,
+      defenseStage: 0,
+    },
+  ],
+};
+
+function toIVs(
+  value: Partial<PokemonIVs> | null | undefined,
+): PokemonIVs | null {
+  const isIV = (iv: unknown): iv is IV => IV_RANGE.includes(iv as IV);
+  const { atk, def, sta } = value ?? {};
+  return isIV(atk) && isIV(def) && isIV(sta) ? { atk, def, sta } : null;
+}
+
+const STAGES = [4, 3, 2, 1, 0, -1, -2, -3, -4];
+
+const toStage = (value: unknown) =>
+  STAGES.find((stage) => stage === value) ?? 0;
+
+const formatStage = (stage: number) =>
+  stage > 0 ? `+${stage}` : stage < 0 ? `−${-stage}` : '0';
+
+const STAGE_STATS = [
+  { key: 'attackStage', name: 'attack', short: 'Atk', isAttackers: true },
+  { key: 'defenseStage', name: 'defense', short: 'Def', isAttackers: false },
+] as const;
+
+const CHIP =
+  'flex items-center py-1 text-sm font-semibold transition-colors border rounded hover:text-blue-500 dark:hover:text-blue-300 focus-visible-ring';
+const CHIP_OFF =
+  'bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700';
+const CHIP_ON =
+  'text-blue-600 bg-blue-50 border-blue-300 dark:text-blue-200 dark:bg-blue-900/40 dark:border-blue-400/50';
+
+const ShadowChip: FC<{
+  shadow: boolean;
+  onChange: (shadow: boolean) => void;
+  className: string;
+}> = ({ shadow, onChange, className }) => (
+  <button
+    type='button'
+    aria-pressed={shadow}
+    onClick={() => onChange(!shadow)}
+    className={`px-2 ${CHIP} ${
+      shadow ? CHIP_ON : `text-gray-500 dark:text-gray-400 ${CHIP_OFF}`
+    } ${className}`}
+  >
+    {shadow && <CheckIcon className='w-4 h-4 mr-1 -ml-0.5' aria-hidden />}
+    Shadow
+  </button>
+);
+
+const FoldButton: FC<{
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  className: string;
+  children: ReactNode;
+}> = ({ open, onToggle, className, children }) => (
+  <button
+    type='button'
+    aria-expanded={open}
+    onClick={() => onToggle(!open)}
+    className={`pl-2 pr-1 ${CHIP} ${CHIP_OFF} ${
+      open
+        ? 'text-blue-500 dark:text-blue-300'
+        : 'text-gray-500 dark:text-gray-400'
+    } ${className}`}
+  >
+    {children}
+    <ChevronDownIcon
+      className={`w-4 h-4 ml-1 transition-transform ${
+        open ? 'rotate-180' : ''
+      }`}
+      aria-hidden
+    />
+  </button>
+);
+
+const STAGE_STEP =
+  'p-1 border border-gray-200 rounded dark:border-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
+
+const StageStepper: FC<{
+  name: string;
+  stage: number;
+  onChange: (stage: number) => void;
+}> = ({ name, stage, onChange }) => (
+  <div role='group' aria-label={name} className='flex items-center gap-1.5'>
+    <span className={`mr-auto min-w-0 truncate ${FIELD_LABEL}`}>{name}</span>
+    <button
+      type='button'
+      disabled={!STAGES.includes(stage - 1)}
+      onClick={() => onChange(stage - 1)}
+      className={STAGE_STEP}
+    >
+      <span className='sr-only'>Lower</span>
+      <MinusIcon className='w-4 h-4' aria-hidden />
+    </button>
+    <span className='w-6 text-sm font-semibold text-center tabular-nums'>
+      {formatStage(stage)}
+    </span>
+    <button
+      type='button'
+      disabled={!STAGES.includes(stage + 1)}
+      onClick={() => onChange(stage + 1)}
+      className={STAGE_STEP}
+    >
+      <span className='sr-only'>Raise</span>
+      <PlusIcon className='w-4 h-4' aria-hidden />
+    </button>
+  </div>
+);
+
+function toCriterion(value: Partial<Criterion> | null): Criterion[] {
+  if (!value || !getPokemonByID(String(value.opponent))) return [];
+  return [
+    {
+      enabled: value.enabled !== false,
+      opponent: String(value.opponent),
+      shadow: value.shadow === true,
+      ivs: toIVs(value.ivs),
+      levelCap:
+        LEVEL_CAPS.find(({ level }) => level === value.levelCap)?.level ??
+        DEFAULT_LEVEL_CAP,
+      chasing:
+        CHASING.find(({ key }) => key === value.chasing)?.key ?? 'attack',
+      move: String(value.move ?? ''),
+      damage: Number.isInteger(value.damage) ? Number(value.damage) : null,
+      attackStage: toStage(value.attackStage),
+      defenseStage: toStage(value.defenseStage),
+      ...(value.chasing === 'survive' && {
+        hits: (Array.isArray(value.hits) ? value.hits : []).map(
+          (hit: Partial<Hit> | null) => ({
+            move: String(hit?.move),
+            count: toCount(hit?.count),
+          }),
+        ),
+        shielded: Math.min(MAX_SHIELDS, toCount(value.shielded)),
+      }),
+    },
+  ];
+}
+
+function parseChoices(value: string | string[] | undefined): Choices {
+  try {
+    const saved = unpackLinkState(String(value)) as Partial<Choices>;
+    return {
+      pokemon: String(saved.pokemon),
+      shadow: saved.shadow === true,
+      cp: LEAGUES.find((league) => league.cp === saved.cp)?.cp ?? 1500,
+      cap: LEVEL_CAPS.find((cap) => cap.level === saved.cap)?.level ?? 50,
+      floor: IV_FLOORS.find(({ value }) => value === saved.floor)?.value ?? 0,
+      minimums: Array.isArray(saved.minimums)
+        ? saved.minimums.flatMap(toMinimum)
+        : [],
+      criteria: Array.isArray(saved.criteria)
+        ? saved.criteria.flatMap(toCriterion)
+        : [],
+    };
+  } catch {
+    return DEFAULT_CHOICES;
+  }
+}
+
+function useSpreadCalc() {
+  const router = useRouter();
+  const saved = router.query.s;
+  const choices = useMemo(() => parseChoices(saved), [saved]);
+  const setChoices = (changes: Partial<Choices>) =>
+    void router.replace(
+      {
+        pathname: router.pathname,
+        query: { s: packLinkState({ ...choices, ...changes }) },
+      },
+      undefined,
+      { shallow: true, scroll: false },
+    );
+
+  const [editing, setEditing] = useState<number[] | 'new' | null>(null);
+  const [typedChecks, setTypedChecks] = useState<TypedIVs[]>([]);
+  const [showsAllSetup, showAllSetup] = useState(false);
+  const [shownInFull, showInFull] = useState<readonly RankedSpread[] | null>(
+    null,
+  );
+  const [isShowingAll, startShowingAll] = useTransition();
+  const [exploring, explore] = useState(false);
+  const [pointedAt, pointAt] = useState<string | null>(null);
+  const [editingMinimum, setEditingMinimum] = useState<number | 'new' | null>(
+    null,
+  );
+
+  const pokemon =
+    getPokemonByID(choices.pokemon) ??
+    (getPokemonByID(DEFAULT_CHOICES.pokemon) as Pokemon);
+  const me: Battler = useMemo(
+    () => ({ pokemon, shadow: choices.shadow && canBeShadow(pokemon) }),
+    [pokemon, choices.shadow],
+  );
+  const { cp, cap, criteria, minimums } = choices;
+  const speciesFloor = pokemon.floor ?? 0;
+  const floor = Math.max(choices.floor, speciesFloor) as IVFloor;
+
+  const spreads = useMemo(
+    () => getSpreads(pokemon, cp, cap, 'product', floor),
+    [pokemon, cp, cap, floor],
+  );
+  const results = useMemo(
+    () =>
+      criteria.flatMap((criterion, index) => {
+        const result = evaluateCriterion(criterion, me, spreads, cp);
+        return result ? [{ index, criterion, result }] : [];
+      }),
+    [criteria, me, spreads, cp],
+  );
+  const active = useMemo(
+    () => results.filter(({ criterion }) => criterion.enabled),
+    [results],
+  );
+  const matching = useMemo(
+    () =>
+      spreads.filter(
+        (spread) =>
+          active.every(({ result }) => result.meets(spread)) &&
+          minimums.every(
+            (minimum) => !minimum.enabled || meetsMinimum(minimum)(spread),
+          ),
+      ),
+    [spreads, active, minimums],
+  );
+  const isCapped = matching.length > MAX_TABLE_ROWS && shownInFull !== matching;
+  const listed = useMemo(
+    () => (isCapped ? matching.slice(0, MAX_TABLE_ROWS) : matching),
+    [matching, isCapped],
+  );
+  const reached = (spread: RankedSpread, stat: MinimumStat['stat']) => {
+    const outcomes = [
+      ...active
+        .filter(({ criterion }) => chasedStat(criterion.chasing) === stat)
+        .map(({ result }) => result.meets(spread)),
+      ...minimums
+        .filter((minimum) => minimum.enabled && minimum.stat === stat)
+        .map((minimum) => meetsMinimum(minimum)(spread)),
+    ];
+    return outcomes.length > 0 ? outcomes.every(Boolean) : undefined;
+  };
+  const checks = typedChecks.map((typed) => {
+    const [atk, def, sta] = MINIMUM_STATS.map(({ key }) =>
+      typed[key].trim() === '' ? undefined : (Number(typed[key]) as IV),
+    );
+    const ivs = toIVs({ atk, def, sta });
+    const spread = spreads.find(
+      (other) => ivs && ivsKey(other.ivs) === ivsKey(ivs),
+    );
+    return {
+      typed,
+      ivs: ivs && ivsKey(ivs),
+      spread,
+      reached: spread && {
+        atk: reached(spread, 'atk'),
+        def: reached(spread, 'def'),
+        sta: reached(spread, 'sta'),
+      },
+    };
+  });
+  const hiddenFromList = useDeferredValue(
+    checks.flatMap(({ ivs, spread }) => (spread && ivs ? [ivs] : [])).join(),
+  );
+  const changeSetup = (changes: Partial<Choices>) =>
+    setChoices({
+      ...changes,
+      criteria: criteria.map((criterion) => ({ ...criterion, damage: null })),
+    });
+  const setCriteria = (next: Criterion[]) => setChoices({ criteria: next });
+  const saveGroup = (indices: number[], next: Criterion[]) => {
+    setEditing(null);
+    setCriteria(
+      indices.length === 0
+        ? [...criteria, ...next]
+        : criteria.flatMap((criterion, index) =>
+            index === indices[0]
+              ? next
+              : indices.includes(index)
+              ? []
+              : [criterion],
+          ),
+    );
+  };
+  const setMinimum = (index: number, minimum: MinimumStat | null) => {
+    setEditingMinimum(null);
+    setChoices({
+      minimums: [
+        ...minimums.slice(0, index),
+        ...(minimum ? [minimum] : []),
+        ...minimums.slice(index + 1),
+      ],
+    });
+  };
+  const targets = [
+    ...results.map(({ index, criterion, result }) => ({
+      kind: 'criterion' as const,
+      index,
+      criterion,
+      result,
+      enabled: criterion.enabled,
+      label: `${result.opponentShadow ? 'Shadow ' : ''}${
+        result.opponent.name
+      } (${describeRequirement(criterion, result).goal})`,
+      stat: chasedStat(criterion.chasing),
+      ranked: criterion.chasing !== 'survive',
+      needed: result.target.statNeeded,
+      limit: describeTarget(criterion.chasing, result.target, '').limit,
+    })),
+    ...minimums.map((minimum, index) => ({
+      kind: 'minimum' as const,
+      index,
+      minimum,
+      enabled: minimum.enabled,
+      toggle: () =>
+        setMinimum(index, { ...minimum, enabled: !minimum.enabled }),
+      remove: () => setMinimum(index, null),
+      share: {
+        count: spreads.filter(meetsMinimum(minimum)).length,
+        total: spreads.length,
+      },
+      label: 'your minimum',
+      stat: minimum.stat,
+      ranked: true,
+      needed: minimum.atLeast,
+      limit: `≥ ${minimum.atLeast}`,
+    })),
+  ];
+  const tops = MINIMUM_STATS.map(({ key, name }) => ({
+    key,
+    name,
+    top: targets
+      .filter(({ stat, enabled, ranked }) => stat === key && enabled && ranked)
+      .sort((a, b) => b.needed - a.needed)
+      .find(Boolean),
+  }));
+  const coveredBy = ({
+    stat,
+    enabled,
+    ranked,
+    needed,
+  }: (typeof targets)[number]) => {
+    const forStat = tops.find(({ key }) => key === stat);
+    return enabled && ranked && forStat?.top && needed < forStat.top.needed
+      ? `Covered by ${forStat.top.label}: ${forStat.top.limit} ${forStat.name}`
+      : undefined;
+  };
+  const requirements = targets.flatMap((target) =>
+    target.kind === 'criterion' ? [target] : [],
+  );
+  const cardOf = ({ criterion, result }: Target) =>
+    `${result.opponent.id} ${String(result.opponentShadow)} ${ivsKey(
+      result.opponentSpread.ivs,
+    )} ${criterion.levelCap}`;
+  const cardKeyOf = (target: (typeof targets)[number]) =>
+    target.kind === 'criterion' ? cardOf(target) : `minimum ${target.index}`;
+  const opponentCards = Array.from(new Set(requirements.map(cardOf)))
+    .map((key) => {
+      const inCard = requirements.filter(
+        (requirement) => cardOf(requirement) === key,
+      );
+      const indices = inCard.map(({ index }) => index);
+      const enabled = inCard.some((requirement) => requirement.enabled);
+      const counted = inCard.filter(
+        (requirement) => requirement.enabled === enabled,
+      );
+      const bounds = counted.filter(
+        ({ criterion }) => criterion.chasing !== 'survive',
+      );
+      const reachingBounds = spreads.filter((spread) =>
+        bounds.every(({ result }) => result.meets(spread)),
+      );
+
+      return {
+        key,
+        indices,
+        enabled,
+        result: inCard[0].result,
+        share: {
+          count: spreads.filter((spread) =>
+            counted.every(({ result }) => result.meets(spread)),
+          ).length,
+          total: spreads.length,
+        },
+        requirements: inCard.map((requirement) => ({
+          ...requirement,
+          coveredBy: coveredBy(requirement),
+          limit:
+            requirement.criterion.chasing === 'survive' && bounds.length > 0
+              ? describeTarget(
+                  'survive',
+                  (
+                    evaluateCriterion(
+                      requirement.criterion,
+                      me,
+                      reachingBounds,
+                      cp,
+                    ) ?? requirement.result
+                  ).target,
+                  '',
+                ).limit
+              : requirement.limit,
+        })),
+        toggle: () =>
+          setCriteria(
+            criteria.map((criterion, index) =>
+              indices.includes(index)
+                ? { ...criterion, enabled: !enabled }
+                : criterion,
+            ),
+          ),
+        remove: () => saveGroup(indices, []),
+      };
+    })
+    .sort((a, b) => Number(b.enabled) - Number(a.enabled));
+  const minimumCards = targets
+    .flatMap((target) =>
+      target.kind === 'minimum'
+        ? [
+            {
+              ...target,
+              key: cardKeyOf(target),
+              name:
+                MINIMUM_STATS.find(({ key }) => key === target.stat)?.name ??
+                '',
+              coveredBy: coveredBy(target),
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => Number(b.enabled) - Number(a.enabled));
+
+  const isSuggestion =
+    (criterion: Criterion, ivs: PokemonIVs) =>
+    ({ criterion: other, result }: Target) =>
+      other.opponent === criterion.opponent &&
+      ivsKey(result.opponentSpread.ivs) === ivsKey(ivs) &&
+      other.levelCap === criterion.levelCap &&
+      result.opponentShadow === criterion.shadow &&
+      other.chasing === criterion.chasing &&
+      result.move === criterion.move &&
+      result.target.damage === criterion.damage &&
+      other.attackStage === 0 &&
+      other.defenseStage === 0;
+
+  return {
+    me,
+    cp,
+    cap,
+    floor,
+    floors: IV_FLOORS.filter(({ value }) => value >= speciesFloor),
+    spreads,
+    simTargets: opponentCards.flatMap(({ enabled, requirements }) =>
+      enabled ? requirements.filter((one) => one.enabled).slice(0, 1) : [],
+    ),
+    matching,
+    checks: checks.every(({ ivs }) => ivs)
+      ? [
+          ...checks,
+          { typed: NO_IVS, ivs: null, spread: undefined, reached: undefined },
+        ]
+      : checks,
+    setCheck: (index: number, changes: Partial<TypedIVs> | null) =>
+      setTypedChecks([
+        ...typedChecks.slice(0, index),
+        ...(changes ? [{ ...(typedChecks[index] ?? NO_IVS), ...changes }] : []),
+        ...typedChecks.slice(index + 1),
+      ]),
+    needs: tops.flatMap(({ name, top }) =>
+      top ? [{ name, limit: top.limit, card: cardKeyOf(top) }] : [],
+    ),
+    pointedAt,
+    pointAt,
+    opponentCards,
+    minimumCards,
+    targetCount: [...opponentCards, ...minimumCards].filter(
+      ({ enabled }) => enabled,
+    ).length,
+    editingMinimum:
+      editingMinimum === null
+        ? null
+        : editingMinimum === 'new'
+        ? {
+            index: minimums.length,
+            minimum: {
+              enabled: true,
+              stat: 'atk' as const,
+              atLeast: Math.floor(spreads[0]?.stats.atk.value ?? 100),
+            },
+            isNew: true,
+          }
+        : { index: editingMinimum, minimum: minimums[editingMinimum] },
+    editMinimum: setEditingMinimum,
+    setMinimum,
+    customGroup: getPvpokeCustomGroup(
+      me,
+      matching,
+      active.find(({ criterion }) => criterion.chasing === 'attack')?.result
+        .move ?? null,
+    ),
+    showsAllSetup,
+    showAllSetup,
+    isCapped,
+    listed,
+    hiddenFromList,
+    isShowingAll,
+    showAllSpreads: () => startShowingAll(() => showInFull(matching)),
+    changeSetup,
+    editing:
+      editing === null
+        ? null
+        : editing === 'new'
+        ? {
+            indices: [],
+            criteria: [
+              { ...DEFAULT_CHOICES.criteria[0], move: getMoves(me)[0] },
+            ],
+            isNew: true,
+          }
+        : {
+            indices: editing,
+            criteria: editing.flatMap((index) =>
+              index < criteria.length ? [criteria[index]] : [],
+            ),
+          },
+    edit: setEditing,
+    addCriterion: () => setEditing('new'),
+    exploring,
+    explore,
+    isTarget: (criterion: Criterion, ivs: PokemonIVs) =>
+      results.some(isSuggestion(criterion, ivs)),
+    addTarget: (criterion: Criterion) => setCriteria([...criteria, criterion]),
+    removeTarget: (criterion: Criterion, ivs: PokemonIVs) => {
+      const matched = results
+        .filter(isSuggestion(criterion, ivs))
+        .map(({ index }) => index);
+      setCriteria(criteria.filter((_, index) => !matched.includes(index)));
+    },
+    saveGroup,
+    removeGroup: (indices: number[]) => saveGroup(indices, []),
+  };
+}
+
+const formatStat = (value: number) => formatValue(value, 2);
+
+const describeBuild = ({ ivs, level }: { ivs: PokemonIVs; level: number }) =>
+  `${ivsKey(ivs)} · Lv ${level}`;
+
+const spreadCount = (count: number) =>
+  `${count} ${count === 1 ? 'spread' : 'spreads'}`;
+
+function describeTarget(
+  chasing: Chasing,
+  { damage, statNeeded }: DamageOption,
+  moveName: string,
+) {
+  if (chasing === 'survive') {
+    return {
+      goal: `Survive ${moveName}`,
+      short: 'Survive',
+      limit: `≥ ${statNeeded + 1}${
+        damage > statNeeded ? `–${damage + 1}` : ''
+      }`,
+    };
+  }
+
+  if (chasing === 'priority') {
+    return {
+      goal: 'Win charged attack priority',
+      short: 'Win CAP',
+      limit: `> ${formatStat(statNeeded)}`,
+    };
+  }
+
+  return chasing === 'attack'
+    ? {
+        goal: `Deal ${damage}+ with ${moveName}`,
+        short: `Deal ${damage}+`,
+        limit: `≥ ${formatStat(statNeeded)}`,
+      }
+    : {
+        goal: `Take ≤${damage} from ${moveName}`,
+        short: `Take ≤${damage}`,
+        limit: `> ${formatStat(statNeeded)}`,
+      };
+}
+
+const MOVE_GROUPS = [
+  { name: 'Fast', isIn: isFastMove },
+  { name: 'Charged', isIn: (move: string) => !isFastMove(move) },
+];
+
+const TARGET_COLUMNS = 'grid-cols-[4fr_3fr_3fr] gap-x-2';
+
+const MENU =
+  'overflow-hidden text-sm bg-white border border-gray-200 rounded-lg shadow-lg focus:outline-none dark:bg-gray-700 dark:border-gray-600';
+const menuItem = (active: boolean) =>
+  `flex items-center w-full px-3 py-1.5 text-left ${
+    active ? 'bg-gray-100 dark:bg-gray-600' : ''
+  }`;
+
+const SIM_LINK =
+  'inline-flex items-center font-semibold text-blue-600 rounded dark:text-blue-300 hover:underline focus-visible-ring';
+
+const SimLink: FC<{ href: string | null; children: ReactNode }> = ({
+  href,
+  children,
+}) =>
+  href ? (
+    <a href={href} target='_blank' rel='noreferrer' className={SIM_LINK}>
+      {children}
+      <ExternalLinkIcon className='w-3.5 h-3.5 ml-1' aria-hidden />
+    </a>
+  ) : null;
+
+function getSimLink(
+  cp: LeagueCPCap,
+  me: Battler,
+  spread: RankedSpread,
+  criterion: Criterion,
+  { opponent, opponentShadow, opponentSpread, move }: CriterionResult,
+) {
+  const attacking = criterion.chasing === 'attack';
+  const attackerSide = {
+    move,
+    attackStage: criterion.attackStage,
+    defenseStage: 0,
+  };
+  const defenderSide = {
+    move: null,
+    attackStage: 0,
+    defenseStage: criterion.defenseStage,
+  };
+  return getPvpokeBattleLink(
+    cp,
+    {
+      ...me,
+      ivs: spread.ivs,
+      level: spread.level,
+      ...(attacking ? attackerSide : defenderSide),
+    },
+    {
+      pokemon: opponent,
+      shadow: opponentShadow,
+      ivs: opponentSpread.ivs,
+      level: opponentSpread.level,
+      ...(attacking ? defenderSide : attackerSide),
+    },
+  );
+}
+
+const CARD_BUTTON =
+  'p-1.5 text-gray-500 rounded dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900';
+const describeRequirement = (criterion: Criterion, result: CriterionResult) =>
+  describeTarget(
+    criterion.chasing,
+    result.target,
+    criterion.chasing === 'survive'
+      ? describeHits(criterion)
+      : MOVES[result.move]?.name ?? '',
+  );
+
+const RequirementGoal: FC<{
+  criterion: Criterion;
+  result: CriterionResult;
+}> = ({ criterion, result }) => (
+  <>
+    {describeRequirement(criterion, result).goal}
+    {criterion.chasing !== 'priority' &&
+      STAGE_STATS.filter(({ key }) => criterion[key] !== 0).map(
+        ({ key, short, isAttackers }) => (
+          <span
+            key={key}
+            className={`ml-1.5 px-1 rounded font-semibold whitespace-nowrap ${
+              criterion[key] > 0 ? GREEN : RED
+            }`}
+          >
+            {(criterion.chasing === 'attack') === isAttackers
+              ? 'Your'
+              : 'Their'}{' '}
+            {short} {formatStage(criterion[key])}
+          </span>
+        ),
+      )}
+  </>
+);
+
+const RequirementLine: FC<{
+  goal?: ReactNode;
+  limit: string;
+  stat: string;
+  faded?: boolean;
+  coveredBy?: string;
+}> = ({ goal, limit, stat, faded = false, coveredBy }) => (
+  <span
+    title={coveredBy}
+    className={`block transition-opacity ${
+      faded || coveredBy ? 'opacity-50' : ''
+    } ${coveredBy ? 'cursor-help' : ''}`}
+  >
+    {goal && <span className={`block ${FIELD_LABEL}`}>{goal}</span>}
+    <span className='block text-sm tabular-nums'>
+      <span className='font-semibold'>{limit}</span>{' '}
+      <span className={FIELD_LABEL}>{stat}</span>
+    </span>
+  </span>
+);
+
+const TargetCard: FC<{
+  name: string;
+  title: ReactNode;
+  share: Share;
+  enabled: boolean;
+  highlighted: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}> = ({
+  name,
+  title,
+  share,
+  enabled,
+  highlighted,
+  onEdit,
+  onToggle,
+  onRemove,
+  children,
+}) => (
+  <li
+    className={`relative flex transition-shadow ${
+      highlighted ? 'ring-2 ring-blue-500' : ''
+    } ${
+      enabled
+        ? CARD
+        : 'order-last border border-gray-300 border-dashed rounded-lg dark:border-gray-600'
+    }`}
+  >
+    <button
+      type='button'
+      onClick={onEdit}
+      className={`flex flex-col flex-grow min-w-0 p-3 text-left rounded-lg transition-opacity focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900 ${
+        enabled ? '' : 'opacity-50'
+      }`}
+    >
+      <span className='sr-only'>Edit the {name} target</span>
+      <span className='flex items-start pr-7'>{title}</span>
+
+      <span className='block mt-1.5 space-y-1.5'>{children}</span>
+
+      {enabled && (
+        <span
+          title={exactShare(share)}
+          className={`pt-1.5 mt-auto cursor-help ${FIELD_LABEL}`}
+        >
+          {formatShare(share.count, share.total)} of spreads
+        </span>
+      )}
+    </button>
+
+    <Menu as='div' className='absolute top-1.5 right-1.5'>
+      <Menu.Button className={CARD_BUTTON}>
+        <span className='sr-only'>More for the {name} target</span>
+        <DotsVerticalIcon className='w-4 h-4' aria-hidden />
+      </Menu.Button>
+
+      <Menu.Items className={`absolute right-0 z-10 mt-1 w-36 ${MENU}`}>
+        {[
+          { name: 'Edit', act: onEdit },
+          { name: enabled ? 'Disable' : 'Enable', act: onToggle },
+          { name: 'Remove', act: onRemove },
+        ].map(({ name, act }) => (
+          <Menu.Item key={name}>
+            {({ active }) => (
+              <button type='button' onClick={act} className={menuItem(active)}>
+                {name}
+              </button>
+            )}
+          </Menu.Item>
+        ))}
+      </Menu.Items>
+    </Menu>
+  </li>
+);
+
+const OpponentCard: FC<{
+  result: CriterionResult;
+  requirements: (Target & {
+    enabled: boolean;
+    coveredBy?: string;
+    limit: string;
+  })[];
+  share: Share;
+  enabled: boolean;
+  highlighted: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onRemove: () => void;
+}> = ({
+  result: { opponent, opponentShadow, opponentSpread },
+  requirements,
+  ...card
+}) => (
+  <TargetCard
+    name={opponent.name}
+    title={
+      <>
+        <SpeciesTypeIcons types={opponent.types} />
+        <span className='min-w-0 ml-2 leading-5'>
+          <span className={ITEM_TITLE}>
+            {opponentShadow && 'Shadow '}
+            {opponent.name}
+          </span>{' '}
+          <span className={`whitespace-nowrap tabular-nums ${FIELD_LABEL}`}>
+            {describeBuild(opponentSpread)}
+          </span>
+        </span>
+      </>
+    }
+    {...card}
+  >
+    {requirements.map(
+      ({ index, criterion, result, enabled, coveredBy, limit }) => (
+        <RequirementLine
+          key={index}
+          goal={<RequirementGoal criterion={criterion} result={result} />}
+          limit={limit}
+          stat={statChased(criterion.chasing)}
+          faded={card.enabled && !enabled}
+          coveredBy={coveredBy}
+        />
+      ),
+    )}
+  </TargetCard>
+);
+
+type Target = { index: number; criterion: Criterion; result: CriterionResult };
+
+const useLeaving = () => useState<(() => void) | null>(null);
+
+const Sheet: FC<{
+  onClose: () => void;
+  initialFocus?: RefObject<HTMLButtonElement>;
+  className: string;
+  children: (leaving: (act: () => void) => () => void) => ReactNode;
+}> = ({ onClose, initialFocus, className, children }) => {
+  const [afterLeave, setAfterLeave] = useLeaving();
+  const leaving = (act: () => void) => () => setAfterLeave(() => act);
+
+  return (
+    <Transition
+      show={!afterLeave}
+      appear
+      as={Fragment}
+      afterLeave={() => afterLeave?.()}
+    >
+      <Dialog
+        onClose={leaving(onClose)}
+        initialFocus={initialFocus}
+        className='relative z-50'
+      >
+        <Transition.Child
+          as={Fragment}
+          enter='transition-opacity duration-200 ease-out motion-reduce:transition-none'
+          enterFrom='opacity-0'
+          enterTo='opacity-100'
+          leave='transition-opacity duration-150 ease-in motion-reduce:transition-none'
+          leaveFrom='opacity-100'
+          leaveTo='opacity-0'
+        >
+          <div className='fixed inset-0 bg-black/50' aria-hidden />
+        </Transition.Child>
+
+        <div className='fixed inset-0 flex items-end justify-center sm:items-center sm:p-4'>
+          <Transition.Child
+            as={Fragment}
+            enter='transition duration-200 ease-out motion-reduce:transition-none'
+            enterFrom='opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95'
+            enterTo='opacity-100 translate-y-0 sm:scale-100'
+            leave='transition duration-150 ease-in motion-reduce:transition-none'
+            leaveFrom='opacity-100 translate-y-0 sm:scale-100'
+            leaveTo='opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95'
+          >
+            <Dialog.Panel className={className}>
+              {children(leaving)}
+            </Dialog.Panel>
+          </Transition.Child>
+        </div>
+      </Dialog>
+    </Transition>
+  );
+};
+
+const MENU_GAP = 4;
+const MENU_ROOM = 240;
+
+function placeBy(button: HTMLElement | null): CSSProperties {
+  if (!button) return {};
+  const { top, bottom, right } = button.getBoundingClientRect();
+  const below = window.innerHeight - bottom;
+  const opensUp = below < MENU_ROOM && top > below;
+  return {
+    right: document.documentElement.clientWidth - right,
+    maxHeight: (opensUp ? top : below) - MENU_GAP * 3,
+    ...(opensUp
+      ? { bottom: window.innerHeight - top + MENU_GAP }
+      : { top: bottom + MENU_GAP }),
+  };
+}
+
+function useSelfOpeningMenuButton() {
+  const button = useRef<HTMLButtonElement>(null);
+  const hasOpened = useRef(false);
+  useEffect(() => {
+    if (hasOpened.current) return;
+    hasOpened.current = true;
+    button.current?.click();
+  }, []);
+  return button;
+}
+
+const SimMenu: FC<{
+  cp: LeagueCPCap;
+  me: Battler;
+  spread: RankedSpread;
+  targets: Target[];
+}> = ({ cp, me, spread, targets }) => {
+  const button = useSelfOpeningMenuButton();
+
+  return (
+    <Menu>
+      {({ open }) => (
+        <>
+          <Menu.Button ref={button} className={SIM_LINK}>
+            Sim
+            <span className='sr-only'> {ivsKey(spread.ivs)} against…</span>
+          </Menu.Button>
+
+          {open && (
+            <Portal>
+              <Menu.Items
+                style={placeBy(button.current)}
+                className={`fixed z-30 overflow-y-auto ${MENU}`}
+              >
+                {targets.map(({ index, criterion, result }) => {
+                  const href = getSimLink(cp, me, spread, criterion, result);
+                  const name = `${result.opponentShadow ? 'Shadow ' : ''}${
+                    result.opponent.name
+                  }`;
+
+                  return (
+                    <Menu.Item key={index} disabled={!href}>
+                      {({ active }) =>
+                        href ? (
+                          <a
+                            href={href}
+                            target='_blank'
+                            rel='noreferrer'
+                            className={menuItem(active)}
+                          >
+                            <SpeciesTypeIcons types={result.opponent.types} />
+                            <span className='flex-grow ml-2 mr-3 font-semibold whitespace-nowrap'>
+                              {name}{' '}
+                              <span
+                                className={`font-normal tabular-nums ${FIELD_LABEL}`}
+                              >
+                                {describeBuild(result.opponentSpread)}
+                              </span>
+                            </span>
+                            <ExternalLinkIcon
+                              className='w-4 h-4 text-gray-500 dark:text-gray-400'
+                              aria-hidden
+                            />
+                          </a>
+                        ) : (
+                          <span className={`${menuItem(false)} ${FIELD_LABEL}`}>
+                            {name} isn’t on PvPoke
+                          </span>
+                        )
+                      }
+                    </Menu.Item>
+                  );
+                })}
+              </Menu.Items>
+            </Portal>
+          )}
+        </>
+      )}
+    </Menu>
+  );
+};
+
+const DialogButtons: FC<{
+  saveButton?: RefObject<HTMLButtonElement>;
+  canSave?: boolean;
+  onSave: () => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}> = ({ saveButton, canSave = true, onSave, onRemove, onClose }) => (
+  <div className='flex items-center pt-2 gap-x-2'>
+    {onRemove && (
+      <button
+        type='button'
+        onClick={onRemove}
+        className='px-3 py-2 text-sm font-semibold text-red-600 rounded dark:text-red-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+      >
+        Remove
+      </button>
+    )}
+    <button
+      type='button'
+      onClick={onClose}
+      className='px-3 py-2 ml-auto text-sm font-semibold rounded focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+    >
+      Cancel
+    </button>
+    <button
+      ref={saveButton}
+      type='button'
+      disabled={!canSave}
+      onClick={onSave}
+      className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded disabled:opacity-50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+    >
+      Save
+    </button>
+  </div>
+);
+
+const PICKED_CUP_KEY = 'spreadCalcMeta';
+function recallCup() {
+  try {
+    return localStorage.getItem(PICKED_CUP_KEY) ?? OPEN_CUP.cup;
+  } catch {
+    return OPEN_CUP.cup;
+  }
+}
+function rememberCup(cup: string) {
+  try {
+    localStorage.setItem(PICKED_CUP_KEY, cup);
+  } catch {
+    return;
+  }
+}
+
+const metaRequests = new Map<string, Promise<Meta | null>>();
+
+function loadMeta(cp: LeagueCPCap, cup: string = OPEN_CUP.cup) {
+  const url = `/api/meta?cp=${cp}&cup=${cup}`;
+  const request =
+    metaRequests.get(url) ??
+    fetch(url)
+      .then(async (response) =>
+        response.ok ? ((await response.json()) as Meta) : null,
+      )
+      .catch(() => null);
+
+  metaRequests.set(url, request);
+  void request.then((meta) => {
+    if (!meta) metaRequests.delete(url);
+  });
+  return request;
+}
+
+function rememberLast<Args extends unknown[], Result>(
+  compute: (...args: Args) => Result,
+) {
+  let last: { args: Args; result: Result } | undefined;
+  return (...args: Args) => {
+    if (!last || args.some((arg, index) => arg !== last?.args[index])) {
+      last = { args, result: compute(...args) };
+    }
+    return last.result;
+  };
+}
+
+const getOpponents = rememberLast(withIVPresets);
+const getDiscoveries = rememberLast(findBreakpoints);
+
+function warmSuggestions(
+  me: Battler,
+  spreads: readonly RankedSpread[],
+  cp: LeagueCPCap,
+) {
+  void loadMeta(cp, recallCup()).then((meta) => {
+    if (!meta) return;
+    const opponents = getOpponents(meta.opponents, cp, DEFAULT_LEVEL_CAP);
+    getDiscoveries(me, spreads, opponents, cp, DEFAULT_LEVEL_CAP, RANK_1);
+  });
+}
+
+function useMeta(cp: LeagueCPCap, cup: string) {
+  const [meta, setMeta] = useState<Meta | null>();
+
+  useEffect(() => {
+    let wanted = true;
+    void loadMeta(cp, cup).then((loaded) => {
+      if (wanted) setMeta(loaded);
+    });
+
+    return () => {
+      wanted = false;
+    };
+  }, [cp, cup]);
+
+  return meta;
+}
+
+function useDiscoveries(
+  me: Battler,
+  spreads: readonly RankedSpread[],
+  cp: LeagueCPCap,
+  theirLevelCap: LevelCapNumber,
+  cup: string,
+  ivPreset: string,
+) {
+  const meta = useMeta(cp, cup);
+  const opponents = useMemo(
+    () => meta && getOpponents(meta.opponents, cp, theirLevelCap),
+    [meta, cp, theirLevelCap],
+  );
+  const found = useMemo(
+    () =>
+      opponents &&
+      getDiscoveries(me, spreads, opponents, cp, theirLevelCap, ivPreset),
+    [me, spreads, opponents, cp, theirLevelCap, ivPreset],
+  );
+
+  return { found, cups: meta?.cups ?? [OPEN_CUP] };
+}
+
+const FIND_FILTERS: { key: 'all' | Chasing; name: string }[] = [
+  { key: 'all', name: 'All' },
+  { key: 'attack', name: 'Breakpoints' },
+  { key: 'defense', name: 'Bulkpoints' },
+  { key: 'priority', name: 'CAP' },
+];
+
+const useShownFinds = () => useState(FIND_FILTERS[0].key);
+function usePickedCup() {
+  const [cup, setCup] = useState(recallCup);
+  const pickCup = (picked: string) => {
+    rememberCup(picked);
+    setCup(picked);
+  };
+  return [cup, pickCup] as const;
+}
+const useJustAdded = () => useState<string | null>(null);
+const usePickedIVPreset = () => useState(RANK_1);
+const usePickedLevelCap = () => useState(DEFAULT_LEVEL_CAP);
+
+const ANY_FAST_MOVE = '';
+
+function usePickedFastMove(fastMoves: readonly string[], recommended = '') {
+  return useState(
+    fastMoves.includes(recommended) ? recommended : ANY_FAST_MOVE,
+  );
+}
+
+const ExploreDialog: FC<{
+  me: Battler;
+  spreads: readonly RankedSpread[];
+  cp: LeagueCPCap;
+  isTarget: (criterion: Criterion, ivs: PokemonIVs) => boolean;
+  onAdd: (criterion: Criterion) => void;
+  onRemove: (criterion: Criterion, ivs: PokemonIVs) => void;
+  onClose: () => void;
+}> = ({ me, spreads, cp, isTarget, onAdd, onRemove, onClose }) => {
+  const [justAdded, markJustAdded] = useJustAdded();
+  const [shown, show] = useShownFinds();
+  const [pickedCup, pickCup] = usePickedCup();
+  const doneButton = useDoneButton();
+  const [ivPreset, pickIVPreset] = usePickedIVPreset();
+  const [theirLevelCap, pickLevelCap] = usePickedLevelCap();
+  const { found, cups } = useDiscoveries(
+    me,
+    spreads,
+    cp,
+    theirLevelCap,
+    pickedCup,
+    ivPreset,
+  );
+  const cup = cups.some((known) => known.cup === pickedCup)
+    ? pickedCup
+    : OPEN_CUP.cup;
+  const { fastMoves = [], recommendedMoves = [] } =
+    MOVESETS[me.pokemon.id] ?? {};
+  const [fastMove, pickFastMove] = usePickedFastMove(
+    fastMoves,
+    recommendedMoves[0],
+  );
+  const discoveries = (found ?? [])
+    .map((discovery) => ({
+      ...discovery,
+      found: discovery.found.filter(
+        ({ criterion }) =>
+          (shown === 'all' || criterion.chasing === shown) &&
+          (criterion.chasing !== 'attack' ||
+            fastMove === ANY_FAST_MOVE ||
+            criterion.move === fastMove),
+      ),
+    }))
+    .filter(({ found }) => found.length > 0);
+
+  return (
+    <Sheet
+      onClose={onClose}
+      initialFocus={doneButton}
+      className='flex flex-col w-full h-[85vh] max-h-full bg-white rounded-t-xl sm:h-[40rem] sm:max-w-sm sm:rounded-xl dark:bg-gray-800'
+    >
+      {(leaving) => (
+        <>
+          <div className='p-4 pb-3 border-b border-gray-100 dark:border-gray-700'>
+            <Dialog.Title className={DIALOG_TITLE}>
+              Suggested targets
+            </Dialog.Title>
+
+            <div className='grid grid-cols-2 mt-2 gap-2'>
+              <label className='block'>
+                <span className={FIELD_LABEL}>Meta</span>
+                <select
+                  value={cup}
+                  onChange={(evt) => pickCup(evt.target.value)}
+                  className={SELECT}
+                >
+                  {cups.map(({ cup, name }) => (
+                    <option key={cup} value={cup}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className='block'>
+                <span className={FIELD_LABEL}>Their IVs</span>
+                <select
+                  value={ivPreset}
+                  onChange={(evt) => pickIVPreset(evt.target.value)}
+                  className={SELECT}
+                >
+                  {IV_PRESET_NAMES.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className='block'>
+                <span className={FIELD_LABEL}>Their level cap</span>
+                <select
+                  value={theirLevelCap}
+                  onChange={(evt) =>
+                    pickLevelCap(Number(evt.target.value) as LevelCapNumber)
+                  }
+                  className={SELECT}
+                >
+                  {LEVEL_CAPS.map(({ level, name }) => (
+                    <option key={level} value={level}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {fastMoves.length > 1 && (
+                <label className='block'>
+                  <span className={FIELD_LABEL}>Your fast move</span>
+                  <select
+                    value={fastMove}
+                    onChange={(evt) => pickFastMove(evt.target.value)}
+                    className={SELECT}
+                  >
+                    <option value={ANY_FAST_MOVE}>Any</option>
+                    {fastMoves.map((move) => (
+                      <option key={move} value={move}>
+                        {MOVES[move]?.name ?? move}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className='flex mt-3 gap-2'>
+              {FIND_FILTERS.map(({ key, name }) => (
+                <button
+                  key={key}
+                  type='button'
+                  aria-pressed={shown === key}
+                  onClick={() => show(key)}
+                  className={`px-2 ring-offset-white dark:ring-offset-gray-800 ${CHIP} ${
+                    shown === key
+                      ? CHIP_ON
+                      : `text-gray-500 dark:text-gray-400 ${CHIP_OFF}`
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {discoveries.length === 0 && (
+            <p
+              role='status'
+              className='flex items-center justify-center flex-grow px-4 text-sm text-center text-gray-500 dark:text-gray-400'
+            >
+              {found === undefined
+                ? 'Loading PvPoke’s rankings…'
+                : found === null
+                ? 'Couldn’t load PvPoke’s rankings. Try again in a bit.'
+                : 'No spread changes fast move damage against these Pokémon.'}
+            </p>
+          )}
+
+          <ul className='flex-grow px-4 overflow-y-auto empty:hidden scroll-fade divide-y divide-gray-100 dark:divide-gray-700'>
+            {discoveries.map(({ opponent, shadow, ivs, level, found }) => (
+              <li
+                key={`${opponent.id}${shadow ? ' shadow' : ''}`}
+                className='py-3'
+              >
+                <div className='flex items-center'>
+                  <SpeciesTypeIcons types={opponent.types} />
+                  <span className={`ml-2 ${ITEM_TITLE}`}>
+                    {shadow && 'Shadow '}
+                    {opponent.name}
+                  </span>
+                  <span className={`ml-1.5 tabular-nums ${FIELD_LABEL}`}>
+                    {describeBuild({ ivs, level })}
+                  </span>
+                </div>
+
+                {found.flatMap(({ criterion, result, steps }) =>
+                  steps.map((step) => {
+                    const target = { ...criterion, damage: step.damage };
+                    const added = isTarget(target, ivs);
+                    const row = `${opponent.id} ${String(shadow)} ${
+                      criterion.chasing
+                    } ${result.move} ${step.damage}`;
+                    const offersRemove = added && justAdded !== row;
+                    const { goal, limit } = describeTarget(
+                      criterion.chasing,
+                      step,
+                      MOVES[result.move]?.name ?? '',
+                    );
+
+                    return (
+                      <button
+                        key={`${criterion.chasing} ${result.move} ${step.damage}`}
+                        type='button'
+                        onClick={() => {
+                          if (added) return onRemove(target, ivs);
+                          markJustAdded(row);
+                          onAdd(target);
+                        }}
+                        onMouseLeave={() => markJustAdded(null)}
+                        onBlur={() => markJustAdded(null)}
+                        className='flex items-center w-[calc(100%+1rem)] px-2 py-1.5 mt-1 -mx-2 text-left rounded-md group hover:bg-gray-100 dark:hover:bg-gray-900/50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+                      >
+                        <span className='min-w-0 mr-auto'>
+                          <span className='block text-sm font-semibold'>
+                            {goal}
+                          </span>
+                          <span
+                            title={exactShare({
+                              count: step.spreadCount,
+                              total: spreads.length,
+                            })}
+                            className={`block tabular-nums ${FIELD_LABEL}`}
+                          >
+                            {limit} {statChased(criterion.chasing)} •{' '}
+                            {formatShare(step.spreadCount, spreads.length)} of
+                            spreads
+                          </span>
+                        </span>
+                        {added ? (
+                          <>
+                            <CheckIcon
+                              className={`w-5 h-5 ml-2 text-green-600 dark:text-green-300 ${
+                                offersRemove
+                                  ? '[@media(hover:hover)]:group-hover:hidden group-focus-visible:hidden'
+                                  : ''
+                              }`}
+                              aria-hidden
+                            />
+                            <XIcon
+                              className={`hidden w-5 h-5 ml-2 text-red-600 dark:text-red-300 ${
+                                offersRemove
+                                  ? '[@media(hover:hover)]:group-hover:block group-focus-visible:block'
+                                  : ''
+                              }`}
+                              aria-hidden
+                            />
+                            <span className='sr-only'>Added. Remove</span>
+                          </>
+                        ) : (
+                          <PlusIcon
+                            className='w-5 h-5 ml-2 text-gray-500 dark:text-gray-400'
+                            aria-hidden
+                          />
+                        )}
+                      </button>
+                    );
+                  }),
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <div className='flex justify-end p-4 pt-3 border-t border-gray-100 dark:border-gray-700'>
+            <button
+              ref={doneButton}
+              type='button'
+              onClick={leaving(onClose)}
+              className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+            >
+              Done
+            </button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+};
+
+function useMinimumDraft(initial: MinimumStat) {
+  const [draft, setDraft] = useState(initial);
+  return {
+    draft,
+    change: (changes: Partial<MinimumStat>) =>
+      setDraft({ ...draft, ...changes }),
+  };
+}
+
+const MinimumDialog: FC<{
+  initial: MinimumStat;
+  spreads: readonly RankedSpread[];
+  onSave: (minimum: MinimumStat) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}> = ({ initial, spreads, onSave, onRemove, onClose }) => {
+  const { draft, change } = useMinimumDraft(initial);
+  const canSave = draft.atLeast > 0;
+
+  return (
+    <Sheet
+      onClose={onClose}
+      className='w-full max-h-full p-4 space-y-4 overflow-y-auto bg-white fields-inset rounded-t-xl sm:max-w-sm sm:rounded-xl dark:bg-gray-800'
+    >
+      {(leaving) => (
+        <>
+          <Dialog.Title className={DIALOG_TITLE}>Minimum stat</Dialog.Title>
+
+          <div className='grid grid-cols-2 gap-2'>
+            <label className='block'>
+              <span className={FIELD_LABEL}>Stat</span>
+              <select
+                value={draft.stat}
+                onChange={(evt) => {
+                  const stat = evt.target.value as MinimumStat['stat'];
+                  change({
+                    stat,
+                    atLeast: Math.floor(spreads[0]?.stats[stat].value ?? 100),
+                  });
+                }}
+                className={SELECT}
+              >
+                {MINIMUM_STATS.map(({ key, name }) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className='block'>
+              <span className={FIELD_LABEL}>At least</span>
+              <input
+                type='number'
+                inputMode='decimal'
+                min={0}
+                step='any'
+                value={Number.isNaN(draft.atLeast) ? '' : draft.atLeast}
+                onChange={(evt) =>
+                  change({ atLeast: evt.target.valueAsNumber })
+                }
+                className='block w-full mt-1 rounded form-input focus-ring ring-offset-white dark:ring-offset-gray-800'
+              />
+            </label>
+          </div>
+
+          <p className={FIELD_LABEL}>
+            {canSave ? spreads.filter(meetsMinimum(draft)).length : 0} of{' '}
+            {spreadCount(spreads.length)} reach this.
+          </p>
+
+          <DialogButtons
+            canSave={canSave}
+            onSave={leaving(() => onSave(draft))}
+            onRemove={onRemove && leaving(onRemove)}
+            onClose={leaving(onClose)}
+          />
+        </>
+      )}
+    </Sheet>
+  );
+};
+
+function useCopy() {
+  const [outcome, setOutcome] = useState<'copied' | 'failed' | null>(null);
+
+  return {
+    outcome,
+    copy: (text: string) =>
+      void navigator.clipboard
+        .writeText(text)
+        .then(
+          () => setOutcome('copied'),
+          () => setOutcome('failed'),
+        )
+        .then(() => setTimeout(() => setOutcome(null), 2000)),
+  };
+}
+
+const CopyCustomGroup: FC<{ group: string }> = ({ group }) => {
+  const { outcome, copy } = useCopy();
+
+  return (
+    <button
+      type='button'
+      onClick={() => copy(group)}
+      className='px-3 py-1.5 ml-auto text-sm font-semibold border border-gray-200 rounded hover:text-blue-500 dark:border-gray-700 dark:hover:text-blue-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+    >
+      {outcome === 'copied'
+        ? 'Copied'
+        : outcome === 'failed'
+        ? 'Couldn’t copy'
+        : 'Copy PvPoke custom group'}
+    </button>
+  );
+};
+
+const useFold = (startsOpen: boolean) => useState(startsOpen);
+
+function useDoneButton() {
+  return useRef<HTMLButtonElement>(null);
+}
+
+function useIVPresets(
+  pokemon: Pokemon,
+  shadow: boolean,
+  cp: LeagueCPCap,
+  cap: LevelCapNumber,
+) {
+  return useMemo(
+    () => getIVPresets(pokemon, shadow, cp, cap),
+    [pokemon, shadow, cp, cap],
+  );
+}
+
+const COUNT_INPUT =
+  'w-14 px-2 text-center rounded form-input focus-ring ring-offset-white dark:ring-offset-gray-800';
+
+const HitsEditor: FC<{
+  opponent: Pokemon;
+  moves: MoveID[];
+  hits: Hit[];
+  shielded: number;
+  onChange: (changes: Pick<Criterion, 'hits' | 'shielded'>) => void;
+}> = ({ opponent, moves, hits, shielded, onChange }) => {
+  const setHit = (index: number, hit: Hit | null) =>
+    onChange({
+      hits: [
+        ...hits.slice(0, index),
+        ...(hit ? [hit] : []),
+        ...hits.slice(index + 1),
+      ],
+    });
+
+  return (
+    <div className='space-y-2'>
+      <span className={FIELD_LABEL}>{opponent.name}&apos;s attacks</span>
+
+      {hits.map((hit, index) => (
+        <div key={index} className='flex items-center gap-2'>
+          <input
+            type='number'
+            inputMode='numeric'
+            min={0}
+            placeholder='0'
+            aria-label={`How many ${MOVES[hit.move]?.name ?? 'attacks'}`}
+            value={hit.count || ''}
+            onChange={(evt) =>
+              setHit(index, { ...hit, count: toCount(evt.target.value) })
+            }
+            className={COUNT_INPUT}
+          />
+          <select
+            aria-label='Attack'
+            value={hit.move}
+            onChange={(evt) =>
+              setHit(index, { ...hit, move: evt.target.value })
+            }
+            className='flex-grow min-w-0 rounded form-select focus-ring ring-offset-white dark:ring-offset-gray-800'
+          >
+            {MOVE_GROUPS.map(({ name, isIn }) => (
+              <optgroup key={name} label={name}>
+                {moves.filter(isIn).map((move) => (
+                  <option key={move} value={move}>
+                    {MOVES[move].name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button
+            type='button'
+            onClick={() => setHit(index, null)}
+            className={CARD_BUTTON}
+          >
+            <span className='sr-only'>
+              Remove {MOVES[hit.move]?.name ?? 'attack'}
+            </span>
+            <XIcon className='w-4 h-4' aria-hidden />
+          </button>
+        </div>
+      ))}
+
+      <button
+        type='button'
+        onClick={() => setHit(hits.length, { move: moves[0], count: 1 })}
+        className={`${SIM_LINK} text-sm`}
+      >
+        <PlusIcon className='w-4 h-4 mr-1' aria-hidden />
+        Add attack
+      </button>
+
+      <label className='flex items-center text-sm gap-2'>
+        <input
+          type='number'
+          inputMode='numeric'
+          min={0}
+          max={MAX_SHIELDS}
+          placeholder='0'
+          value={shielded || ''}
+          onChange={(evt) =>
+            onChange({
+              shielded: Math.min(MAX_SHIELDS, toCount(evt.target.value)),
+            })
+          }
+          className={COUNT_INPUT}
+        />
+        shields used
+      </label>
+    </div>
+  );
+};
+
+const RequirementSummary: FC<{
+  criterion: Criterion;
+  result: CriterionResult;
+  open: boolean;
+  onToggle: () => void;
+}> = ({ criterion, result, open, onToggle }) => (
+  <button
+    type='button'
+    aria-expanded={open}
+    onClick={onToggle}
+    className={`flex items-center w-full p-3 text-left border-gray-200 dark:border-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
+      open ? 'border-b rounded-t-lg' : 'border rounded-lg'
+    }`}
+  >
+    <span className='flex-grow min-w-0'>
+      <RequirementLine
+        goal={<RequirementGoal criterion={criterion} result={result} />}
+        limit={describeRequirement(criterion, result).limit}
+        stat={statChased(criterion.chasing)}
+      />
+    </span>
+    <ChevronDownIcon
+      className={`w-5 h-5 ml-2 text-gray-500 dark:text-gray-400 ${
+        open ? 'rotate-180' : ''
+      }`}
+      aria-hidden
+    />
+  </button>
+);
+
+const RequirementEditor: FC<{
+  criterion: Criterion;
+  result: CriterionResult;
+  total: number;
+  me: Battler;
+  onChange: (changes: Partial<Criterion>) => void;
+  onFold: () => void;
+  onRemove?: () => void;
+}> = ({ criterion, result, total, me, onChange, onFold, onRemove }) => {
+  const [showsStages, showStages] = useFold(
+    criterion.attackStage !== 0 || criterion.defenseStage !== 0,
+  );
+  const { opponent, opponentShadow, target } = result;
+  const attacking = criterion.chasing === 'attack';
+  const options = result.options.some(
+    (option) => option.damage === target.damage,
+  )
+    ? result.options
+    : [...result.options, target];
+
+  return (
+    <fieldset className='border border-gray-200 rounded-lg dark:border-gray-700'>
+      <legend className='sr-only'>Chasing</legend>
+      <RequirementSummary
+        criterion={criterion}
+        result={result}
+        open
+        onToggle={onFold}
+      />
+      <div className='grid grid-cols-2 gap-1 p-1'>
+        {CHASING.map((chasing) => (
+          <button
+            key={chasing.key}
+            type='button'
+            aria-pressed={criterion.chasing === chasing.key}
+            onClick={() =>
+              onChange({
+                chasing: chasing.key,
+                move:
+                  chasing.key === 'priority'
+                    ? ''
+                    : getMoves(
+                        chasing.key === 'attack'
+                          ? me
+                          : { pokemon: opponent, shadow: opponentShadow },
+                      )[0],
+                damage: null,
+                ...(chasing.key === 'survive' &&
+                  !criterion.hits?.length && {
+                    hits: getDefaultHits(opponent),
+                  }),
+              })
+            }
+            className={`flex flex-col p-2 text-left rounded-md focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
+              criterion.chasing === chasing.key
+                ? 'text-blue-600 bg-gray-100 dark:text-blue-300 dark:bg-gray-900/50'
+                : ''
+            }`}
+          >
+            <span className='block text-sm font-semibold'>{chasing.name}</span>
+            <span className={`block ${FIELD_LABEL}`}>{chasing.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className='p-3 pt-2 space-y-3'>
+        {criterion.chasing === 'survive' ? (
+          <HitsEditor
+            opponent={opponent}
+            moves={result.moves}
+            hits={criterion.hits ?? []}
+            shielded={criterion.shielded ?? 0}
+            onChange={onChange}
+          />
+        ) : (
+          result.moves.length > 0 && (
+            <label className='block'>
+              <span className={FIELD_LABEL}>
+                {attacking
+                  ? `${me.pokemon.name}'s move`
+                  : `${opponent.name}'s move`}
+              </span>
+              <select
+                value={result.move}
+                onChange={(evt) =>
+                  onChange({ move: evt.target.value, damage: null })
+                }
+                className={SELECT}
+              >
+                {MOVE_GROUPS.map(({ name, isIn }) => (
+                  <optgroup key={name} label={name}>
+                    {result.moves.filter(isIn).map((move) => (
+                      <option key={move} value={move}>
+                        {MOVES[move].name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          )
+        )}
+
+        {result.moves.length > 0 && (
+          <div>
+            <FoldButton
+              open={showsStages}
+              onToggle={showStages}
+              className='ring-offset-white dark:ring-offset-gray-800'
+            >
+              Stat changes
+            </FoldButton>
+
+            {showsStages && (
+              <div className='mt-2 space-y-2'>
+                {STAGE_STATS.map(({ key, name, isAttackers }) => (
+                  <StageStepper
+                    key={key}
+                    name={`${
+                      attacking === isAttackers
+                        ? me.pokemon.name
+                        : opponent.name
+                    }'s ${name}`}
+                    stage={criterion[key]}
+                    onChange={(stage) =>
+                      onChange({ [key]: stage, damage: null })
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div>
+          <div className={`grid px-2 ${TARGET_COLUMNS} ${FIELD_LABEL}`}>
+            <span>
+              {attacking || criterion.chasing === 'defense'
+                ? 'Target damage'
+                : 'Target'}
+            </span>
+            <span>{statChased(criterion.chasing)} needed</span>
+            <span className='text-right'>Matches</span>
+          </div>
+
+          {options.map((option) => {
+            const { short, limit } = describeTarget(
+              criterion.chasing,
+              option,
+              '',
+            );
+            const chosen = option.damage === target.damage;
+
+            return (
+              <button
+                key={option.damage}
+                type='button'
+                aria-pressed={chosen}
+                onClick={() => onChange({ damage: option.damage })}
+                className={`grid w-full items-baseline px-2 py-1.5 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
+                  chosen ? 'bg-gray-100 dark:bg-gray-900/50' : ''
+                }`}
+              >
+                <span
+                  className={`font-semibold ${
+                    chosen ? 'text-blue-600 dark:text-blue-300' : ''
+                  }`}
+                >
+                  {short}
+                </span>
+                <span>{limit}</span>
+                <span className='text-right'>
+                  {option.spreadCount}{' '}
+                  <span className={FIELD_LABEL}>
+                    {formatShare(option.spreadCount, total)}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {onRemove && (
+          <button
+            type='button'
+            onClick={onRemove}
+            className='text-sm font-semibold text-red-600 rounded dark:text-red-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+          >
+            Remove this requirement
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+};
+
+type Requirement = { criterion: Criterion; result: CriterionResult };
+
+const OpponentForm: FC<{
+  requirements: Requirement[];
+  open: number;
+  total: number;
+  matches: number;
+  me: Battler;
+  cp: LeagueCPCap;
+  onOpen: (index: number) => void;
+  onChange: (index: number, changes: Partial<Criterion>) => void;
+  onChangeAll: (toChanges: (draft: Criterion) => Partial<Criterion>) => void;
+  onAdd: (criterion: Criterion) => void;
+  onRemoveRequirement: (index: number) => void;
+  onSave: () => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}> = ({
+  requirements,
+  open,
+  total,
+  matches,
+  me,
+  cp,
+  onOpen,
+  onChange,
+  onChangeAll,
+  onAdd,
+  onRemoveRequirement,
+  onSave,
+  onRemove,
+  onClose,
+}) => {
+  const doneButton = useDoneButton();
+  const [{ criterion: first, result: shared }] = requirements;
+  const { opponent, opponentShadow, opponentSpread } = shared;
+  const ivPresets = useIVPresets(opponent, opponentShadow, cp, first.levelCap);
+  const presetInUse = ivPresets.find(
+    (preset) => ivsKey(preset.ivs) === ivsKey(opponentSpread.ivs),
+  );
+  const changeLevelCap = (levelCap: LevelCapNumber) => {
+    const samePreset =
+      presetInUse &&
+      getIVPresets(opponent, opponentShadow, cp, levelCap).find(
+        ({ name }) => name === presetInUse.name,
+      );
+    onChangeAll(() => ({
+      levelCap,
+      ivs: first.ivs && samePreset ? samePreset.ivs : first.ivs,
+      damage: null,
+    }));
+  };
+
+  return (
+    <Sheet
+      onClose={onClose}
+      initialFocus={doneButton}
+      className='w-full max-h-full p-4 space-y-4 overflow-y-auto bg-white fields-inset rounded-t-xl sm:max-w-md sm:rounded-xl dark:bg-gray-800'
+    >
+      {(leaving) => (
+        <>
+          <Dialog.Title className={DIALOG_TITLE}>Opposing Pokémon</Dialog.Title>
+
+          <SpeciesDropdown
+            label='Pokémon'
+            value={opponent}
+            onChange={(pokemon) =>
+              onChangeAll((draft) => ({
+                opponent: pokemon.id,
+                shadow: false,
+                ivs: null,
+                damage: null,
+                ...(draft.chasing === 'survive' && {
+                  hits: getDefaultHits(pokemon),
+                }),
+              }))
+            }
+          />
+
+          {canBeShadow(opponent) && (
+            <ShadowChip
+              shadow={first.shadow}
+              onChange={(shadow) =>
+                onChangeAll(() => ({ shadow, damage: null }))
+              }
+              className='ring-offset-white dark:ring-offset-gray-800'
+            />
+          )}
+
+          <div>
+            <div className='grid grid-cols-4 gap-2'>
+              {STATS.map((stat) => (
+                <label key={stat.key} className='block'>
+                  <span className={FIELD_LABEL}>{stat.name} IV</span>
+                  <select
+                    value={opponentSpread.ivs[stat.key]}
+                    onChange={(evt) =>
+                      onChangeAll(() => ({
+                        ivs: {
+                          ...opponentSpread.ivs,
+                          [stat.key]: parseInt(evt.target.value, 10) as IV,
+                        },
+                        damage: null,
+                      }))
+                    }
+                    className={SELECT}
+                  >
+                    {IV_RANGE.map((iv) => (
+                      <option key={iv} value={iv}>
+                        {iv}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <label className='block'>
+                <span className={FIELD_LABEL}>Level cap</span>
+                <select
+                  value={first.levelCap}
+                  onChange={(evt) =>
+                    changeLevelCap(Number(evt.target.value) as LevelCapNumber)
+                  }
+                  className={SELECT}
+                >
+                  {LEVEL_CAPS.map(({ level }) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className='flex flex-wrap items-center mt-2'>
+              {ivPresets.map((preset) => {
+                const active =
+                  ivsKey(preset.ivs) === ivsKey(opponentSpread.ivs);
+                return (
+                  <button
+                    key={preset.name}
+                    type='button'
+                    aria-pressed={active}
+                    onClick={() =>
+                      onChangeAll(() => ({ ivs: preset.ivs, damage: null }))
+                    }
+                    className={`mb-2 mr-2 last:mr-0 transition-colors border py-1 px-2 text-sm font-semibold hover:text-blue-500 dark:hover:text-blue-300 rounded bg-gray-50 dark:bg-gray-900/50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
+                      active
+                        ? 'text-blue-500 dark:text-blue-300 border-gray-200 dark:border-gray-700'
+                        : 'text-gray-500 dark:text-gray-400 border-gray-100 dark:border-transparent'
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className='space-y-2'>
+            {requirements.map(({ criterion, result }, index) =>
+              index === open ? (
+                <RequirementEditor
+                  key={index}
+                  criterion={criterion}
+                  result={result}
+                  total={total}
+                  me={me}
+                  onChange={(changes) => onChange(index, changes)}
+                  onFold={() => onOpen(-1)}
+                  onRemove={
+                    requirements.length > 1
+                      ? () => onRemoveRequirement(index)
+                      : undefined
+                  }
+                />
+              ) : (
+                <RequirementSummary
+                  key={index}
+                  criterion={criterion}
+                  result={result}
+                  open={false}
+                  onToggle={() => onOpen(index)}
+                />
+              ),
+            )}
+
+            <div className='flex items-baseline gap-x-3'>
+              {requirements.length > 1 && (
+                <p
+                  title={exactShare({ count: matches, total })}
+                  className='text-sm cursor-help tabular-nums'
+                >
+                  <span className='font-semibold'>
+                    {formatShare(matches, total)}
+                  </span>{' '}
+                  <span className={FIELD_LABEL}>
+                    of spreads meet all {requirements.length}
+                  </span>
+                </p>
+              )}
+              <button
+                type='button'
+                onClick={() =>
+                  onAdd({
+                    ...DEFAULT_CHOICES.criteria[0],
+                    opponent: first.opponent,
+                    shadow: first.shadow,
+                    ivs: first.ivs,
+                    levelCap: first.levelCap,
+                    move: getMoves(me)[0],
+                  })
+                }
+                className={`${SIM_LINK} ml-auto text-sm whitespace-nowrap`}
+              >
+                <PlusIcon className='w-4 h-4 mr-1' aria-hidden />
+                Add requirement
+              </button>
+            </div>
+          </div>
+
+          <DialogButtons
+            saveButton={doneButton}
+            onSave={leaving(onSave)}
+            onRemove={onRemove && leaving(onRemove)}
+            onClose={leaving(onClose)}
+          />
+        </>
+      )}
+    </Sheet>
+  );
+};
+
+function useOpponentDraft(
+  initial: Criterion[],
+  me: Battler,
+  spreads: readonly RankedSpread[],
+  cp: LeagueCPCap,
+) {
+  const [drafts, setDrafts] = useState(initial);
+  const [open, setOpen] = useState(initial.length === 1 ? 0 : -1);
+  const results = useMemo(
+    () => drafts.map((draft) => evaluateCriterion(draft, me, spreads, cp)),
+    [drafts, me, spreads, cp],
+  );
+
+  return {
+    drafts,
+    requirements: drafts.flatMap((criterion, index): Requirement[] => {
+      const result = results[index];
+      return result ? [{ criterion, result }] : [];
+    }),
+    open,
+    setOpen,
+    change: (index: number, changes: Partial<Criterion>) =>
+      setDrafts(
+        drafts.map((draft, at) =>
+          at === index ? { ...draft, ...changes } : draft,
+        ),
+      ),
+    changeAll: (toChanges: (draft: Criterion) => Partial<Criterion>) =>
+      setDrafts(drafts.map((draft) => ({ ...draft, ...toChanges(draft) }))),
+    add: (criterion: Criterion) => {
+      setDrafts([...drafts, criterion]);
+      setOpen(drafts.length);
+    },
+    remove: (index: number) => {
+      setDrafts(drafts.filter((_, at) => at !== index));
+      setOpen(drafts.length === 2 ? 0 : -1);
+    },
+  };
+}
+
+const OpponentDialog: FC<{
+  initial: Criterion[];
+  me: Battler;
+  spreads: readonly RankedSpread[];
+  cp: LeagueCPCap;
+  onSave: (criteria: Criterion[]) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}> = ({ initial, me, spreads, cp, onSave, onRemove, onClose }) => {
+  const {
+    drafts,
+    requirements,
+    open,
+    setOpen,
+    change,
+    changeAll,
+    add,
+    remove,
+  } = useOpponentDraft(initial, me, spreads, cp);
+
+  return requirements.length > 0 && requirements.length === drafts.length ? (
+    <OpponentForm
+      requirements={requirements}
+      open={open}
+      total={spreads.length}
+      matches={
+        spreads.filter((spread) =>
+          requirements.every(({ result }) => result.meets(spread)),
+        ).length
+      }
+      me={me}
+      cp={cp}
+      onOpen={setOpen}
+      onChange={change}
+      onChangeAll={changeAll}
+      onAdd={add}
+      onRemoveRequirement={remove}
+      onSave={() => onSave(drafts)}
+      onRemove={onRemove}
+      onClose={onClose}
+    />
+  ) : null;
+};
+
+const SpreadCells: FC<{
+  spread: RankedSpread;
+  reached?: Partial<Record<MinimumStat['stat'], boolean>>;
+  children: ReactNode;
+}> = ({ spread, reached, children }) => (
+  <>
+    <td className='pr-4'>
+      <RankedSpreadLevel level={spread.level} />
+    </td>
+    <td className='pr-4'>{spread.cp}</td>
+    {MINIMUM_STATS.map(({ key }) => {
+      const isReached = reached?.[key];
+      return (
+        <td key={key} className='pr-4'>
+          <span
+            className={
+              isReached === undefined ? '' : isReached ? REACHED : NOT_REACHED
+            }
+          >
+            {key === 'sta'
+              ? spread.stats.sta.value
+              : formatStat(spread.stats[key].value)}
+            {isReached !== undefined && (
+              <span className='sr-only'>
+                {isReached ? ' reaches your targets' : ' misses a target'}
+              </span>
+            )}
+          </span>
+        </td>
+      );
+    })}
+    <td className='pr-4'>
+      {formatValue(spread.product.percentOfMax, 2, { style: 'percent' })}
+    </td>
+    {children}
+  </>
+);
+
+type SimCellProps = {
+  cp: LeagueCPCap;
+  me: Battler;
+  spread: RankedSpread;
+  targets: Target[];
+};
+
+const useAsked = () => useState(false);
+
+const SimChoice: FC<SimCellProps> = (props) => {
+  const [asked, ask] = useAsked();
+
+  return asked ? (
+    <SimMenu {...props} />
+  ) : (
+    <button
+      type='button'
+      aria-haspopup='menu'
+      onClick={() => ask(true)}
+      className={SIM_LINK}
+    >
+      Sim
+      <span className='sr-only'> {ivsKey(props.spread.ivs)} against…</span>
+    </button>
+  );
+};
+
+const SimCell: FC<SimCellProps> = ({ cp, me, spread, targets }) => (
+  <td className='pr-4'>
+    {targets.length === 1 ? (
+      <SimLink
+        href={getSimLink(
+          cp,
+          me,
+          spread,
+          targets[0].criterion,
+          targets[0].result,
+        )}
+      >
+        Sim
+      </SimLink>
+    ) : (
+      targets.length > 1 && (
+        <SimChoice cp={cp} me={me} spread={spread} targets={targets} />
+      )
+    )}
+  </td>
+);
+
+const sameTargets = (before: Target[], after: Target[]) =>
+  before.length === after.length &&
+  before.every(
+    ({ criterion, result }, index) =>
+      criterion === after[index].criterion && result === after[index].result,
+  );
+
+const sameSims = (
+  before: Omit<SimCellProps, 'spread'>,
+  after: Omit<SimCellProps, 'spread'>,
+) =>
+  before.cp === after.cp &&
+  before.me === after.me &&
+  sameTargets(before.targets, after.targets);
+
+const SpreadRow = memo<SimCellProps>(
+  function SpreadRow({ cp, me, spread, targets }) {
+    return (
+      <tr className='even:bg-gray-50 dark:even:bg-gray-700/30'>
+        <td className='py-1 pl-2 pr-4'>{spread.rank}</td>
+        <td className='pr-4'>{ivsKey(spread.ivs)}</td>
+        <SpreadCells spread={spread}>
+          <SimCell cp={cp} me={me} spread={spread} targets={targets} />
+        </SpreadCells>
+      </tr>
+    );
+  },
+  (before, after) => before.spread === after.spread && sameSims(before, after),
+);
+
+type SpreadRowsProps = Omit<SimCellProps, 'spread'> & {
+  spreads: readonly RankedSpread[];
+  hidden: string;
+};
+
+const SpreadRows = memo<SpreadRowsProps>(
+  function SpreadRows({ spreads, hidden, ...sims }) {
+    const hiddenKeys = new Set(hidden.split(','));
+
+    return (
+      <>
+        {spreads
+          .map((spread) => ({ spread, key: ivsKey(spread.ivs) }))
+          .filter(({ key }) => !hiddenKeys.has(key))
+          .map(({ spread, key }) => (
+            <SpreadRow key={key} spread={spread} {...sims} />
+          ))}
+      </>
+    );
+  },
+  (before, after) =>
+    before.spreads === after.spreads &&
+    before.hidden === after.hidden &&
+    sameSims(before, after),
+);
+
+const SpreadCalcPage: FC = () => {
+  const {
+    me,
+    cp,
+    cap,
+    floor,
+    floors,
+    spreads,
+    simTargets,
+    matching,
+    checks,
+    setCheck,
+    showsAllSetup,
+    showAllSetup,
+    isCapped,
+    listed,
+    hiddenFromList,
+    isShowingAll,
+    showAllSpreads,
+    needs,
+    pointedAt,
+    pointAt,
+    opponentCards,
+    minimumCards,
+    targetCount,
+    editingMinimum,
+    editMinimum,
+    setMinimum,
+    customGroup,
+    changeSetup,
+    editing,
+    edit,
+    addCriterion,
+    exploring,
+    explore,
+    isTarget,
+    addTarget,
+    removeTarget,
+    saveGroup,
+    removeGroup,
+  } = useSpreadCalc();
+
+  return (
+    <>
+      <Head>
+        <title>Spread Calc • GOIV.app</title>
+      </Head>
+
+      <div className='w-full px-4 pb-8 space-y-6 sm:px-0'>
+        <div>
+          <h1 className={`pt-2 ${PAGE_TITLE}`}>Spread Calc</h1>
+        </div>
+
+        <section className='grid items-start grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4'>
+          <div>
+            <SpeciesDropdown
+              label='Your Pokémon'
+              value={me.pokemon}
+              onChange={(pokemon) =>
+                changeSetup({
+                  pokemon: pokemon.id,
+                  shadow: false,
+                  floor: 0,
+                })
+              }
+            />
+          </div>
+
+          <label className='block'>
+            <span className={FIELD_LABEL}>League</span>
+            <select
+              value={cp}
+              onChange={(evt) =>
+                changeSetup({ cp: Number(evt.target.value) as LeagueCPCap })
+              }
+              className={SELECT}
+            >
+              {LEAGUES.map((league) => (
+                <option key={league.key} value={league.cp}>
+                  {league.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div
+            className={`flex flex-wrap col-span-2 gap-2 md:col-span-4 md:order-last ${
+              canBeShadow(me.pokemon) ? '' : 'md:hidden'
+            }`}
+          >
+            {canBeShadow(me.pokemon) && (
+              <ShadowChip
+                shadow={me.shadow}
+                onChange={(shadow) => changeSetup({ shadow })}
+                className='ring-offset-gray-50 dark:ring-offset-gray-900'
+              />
+            )}
+            <FoldButton
+              open={showsAllSetup}
+              onToggle={showAllSetup}
+              className='md:hidden ring-offset-gray-50 dark:ring-offset-gray-900'
+            >
+              Level cap {cap} · IV floor {floor}
+            </FoldButton>
+          </div>
+          <div
+            className={`col-span-2 grid-cols-2 gap-4 md:contents ${
+              showsAllSetup ? 'grid' : 'hidden'
+            }`}
+          >
+            <label className='block'>
+              <span className={FIELD_LABEL}>Level Cap</span>
+              <select
+                value={cap}
+                onChange={(evt) =>
+                  changeSetup({
+                    cap: Number(evt.target.value) as LevelCapNumber,
+                  })
+                }
+                className={SELECT}
+              >
+                {LEVEL_CAPS.map((levelCap) => (
+                  <option key={levelCap.level} value={levelCap.level}>
+                    {levelCap.level} - {levelCap.description}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className='block'>
+              <span className={FIELD_LABEL}>IV Floor</span>
+              <select
+                value={floor}
+                onChange={(evt) =>
+                  changeSetup({ floor: Number(evt.target.value) as IVFloor })
+                }
+                className={SELECT}
+              >
+                {floors.map(({ value, name }) => (
+                  <option key={value} value={value}>
+                    {name === null ? value : `${value} - ${name}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <ul className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+            {opponentCards.map((card) => (
+              <OpponentCard
+                key={card.key}
+                result={card.result}
+                requirements={card.requirements}
+                share={card.share}
+                enabled={card.enabled}
+                highlighted={card.key === pointedAt}
+                onEdit={() => edit(card.indices)}
+                onToggle={card.toggle}
+                onRemove={card.remove}
+              />
+            ))}
+            {minimumCards.map((target) => (
+              <TargetCard
+                key={target.key}
+                name={`minimum ${target.name}`}
+                title={
+                  <span className={`leading-5 ${ITEM_TITLE}`}>
+                    Minimum {target.name}
+                  </span>
+                }
+                share={target.share}
+                enabled={target.enabled}
+                highlighted={target.key === pointedAt}
+                onEdit={() => editMinimum(target.index)}
+                onToggle={target.toggle}
+                onRemove={target.remove}
+              >
+                <RequirementLine
+                  limit={target.limit}
+                  stat={target.name}
+                  coveredBy={target.coveredBy}
+                />
+              </TargetCard>
+            ))}
+            <li className='flex flex-col order-last gap-2'>
+              {[
+                {
+                  name: 'Add opposing Pokémon',
+                  Icon: PlusIcon,
+                  add: addCriterion,
+                },
+                {
+                  name: 'Add minimum stat',
+                  Icon: PlusIcon,
+                  add: () => editMinimum('new'),
+                },
+                {
+                  name: 'Suggest targets',
+                  Icon: SearchIcon,
+                  add: () => explore(true),
+                  getReady: () => warmSuggestions(me, spreads, cp),
+                },
+              ].map(({ name, Icon, add, getReady }) => (
+                <button
+                  key={name}
+                  type='button'
+                  onClick={add}
+                  onPointerEnter={getReady}
+                  onFocus={getReady}
+                  className='flex items-center justify-center flex-grow w-full p-2 text-sm font-semibold text-gray-500 border-2 border-gray-300 border-dashed rounded-lg dark:text-gray-400 dark:border-gray-700 hover:text-blue-500 dark:hover:text-blue-300 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+                >
+                  <Icon className='w-5 h-5 mr-1' aria-hidden />
+                  {name}
+                </button>
+              ))}
+            </li>
+          </ul>
+
+          {needs.length > 0 && (
+            <p className='relative flex flex-wrap items-baseline mt-3 text-sm gap-x-3 tabular-nums'>
+              <span className='sr-only'>Needs</span>
+              {needs.map(({ name, limit, card }) => (
+                <span
+                  key={name}
+                  onMouseEnter={() => pointAt(card)}
+                  onMouseLeave={() => pointAt(null)}
+                  className='cursor-default'
+                >
+                  <span className={FIELD_LABEL}>{name}</span>{' '}
+                  <span className='font-semibold'>{limit}</span>
+                </span>
+              ))}
+            </p>
+          )}
+        </section>
+
+        <section className={`${CARD} p-4 fields-inset`}>
+          <div className='flex items-baseline pb-2 mb-2 border-b border-gray-100 dark:border-gray-700'>
+            <h2 className={HEADING}>{spreadCount(matching.length)}</h2>
+            <span className={`ml-1.5 ${FIELD_LABEL}`}>
+              of {spreads.length}{' '}
+              {targetCount === 0
+                ? 'with no targets switched on'
+                : targetCount === 1
+                ? 'hit this target'
+                : `hit all ${targetCount} targets`}
+              {isCapped && ` · top ${MAX_TABLE_ROWS} shown`}
+            </span>
+          </div>
+
+          {matching.length === 0 && (
+            <p className='mb-2 text-sm'>
+              No spread hits every target at once. Lower one of them.
+            </p>
+          )}
+
+          <div className='relative px-4 -mx-4 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] lg:scroll-fade lg:[--scroll-fade-top-size:0px]'>
+            <table className='w-full min-w-[44.25rem] text-sm text-left table-fixed tabular-nums whitespace-nowrap'>
+              <thead>
+                <tr>
+                  {TABLE_COLUMNS.map(({ heading, width }) => (
+                    <th
+                      key={heading}
+                      scope='col'
+                      className={`py-1 pr-4 bg-white first:pl-2 dark:bg-gray-800 lg:sticky lg:top-0 lg:z-[1] ${width}`}
+                    >
+                      {heading !== SIM_HEADING || simTargets.length > 0
+                        ? heading
+                        : null}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {checks.map(({ typed, ivs, spread, reached }, index) => (
+                  <tr
+                    key={index}
+                    className='border-b border-white bg-blue-50 dark:border-gray-800 dark:bg-blue-900/40'
+                  >
+                    <td className='py-1 pl-2 pr-4'>{spread?.rank ?? '–'}</td>
+                    <td className='pr-4'>
+                      <span
+                        role='group'
+                        aria-label='Check a spread by its IVs'
+                        className='relative inline-flex items-center gap-0.5 w-28 h-[1.625rem] align-middle [contain:layout_size] focus-within:z-[2]'
+                      >
+                        {MINIMUM_STATS.map(({ key, name }) => (
+                          <input
+                            key={key}
+                            type='text'
+                            inputMode='numeric'
+                            maxLength={2}
+                            aria-label={`${name} IV`}
+                            placeholder={
+                              { atk: 'Atk', def: 'Def', sta: 'HP' }[key]
+                            }
+                            value={typed[key]}
+                            onChange={(evt) =>
+                              setCheck(index, { [key]: evt.target.value })
+                            }
+                            className='w-7 px-0 py-0.5 text-sm text-center rounded form-input placeholder:text-xs focus-ring focus:relative focus:z-[2] ring-offset-white dark:ring-offset-gray-800'
+                          />
+                        ))}
+                        <button
+                          type='button'
+                          onClick={() => setCheck(index, null)}
+                          className={`p-0.5 ml-0.5 text-gray-500 rounded dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 focus-visible-ring focus-visible:relative focus-visible:z-[2] ${
+                            typed === NO_IVS ? 'invisible' : ''
+                          }`}
+                        >
+                          <span className='sr-only'>
+                            Remove {ivs ?? 'this check'}
+                          </span>
+                          <XIcon className='w-4 h-4' aria-hidden />
+                        </button>
+                      </span>
+                    </td>
+                    {spread ? (
+                      <SpreadCells spread={spread} reached={reached}>
+                        <SimCell
+                          cp={cp}
+                          me={me}
+                          spread={spread}
+                          targets={simTargets}
+                        />
+                      </SpreadCells>
+                    ) : (
+                      <td colSpan={7} className={`pr-4 ${FIELD_LABEL}`}>
+                        {ivs && `${ivs} isn't possible with this IV floor`}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+
+              <tbody>
+                <SpreadRows
+                  cp={cp}
+                  me={me}
+                  spreads={listed}
+                  hidden={hiddenFromList}
+                  targets={simTargets}
+                />
+                {isCapped && (
+                  <tr>
+                    <td colSpan={TABLE_COLUMNS.length} className='pt-2 pl-2'>
+                      <button
+                        type='button'
+                        onClick={showAllSpreads}
+                        disabled={isShowingAll}
+                        className={SIM_LINK}
+                      >
+                        {isShowingAll
+                          ? 'Showing…'
+                          : `Show all ${matching.length}`}
+                      </button>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {customGroup && matching.length > 0 && (
+            <div className='flex pt-3 mt-3 border-t border-gray-100 dark:border-gray-700'>
+              <CopyCustomGroup group={customGroup} />
+            </div>
+          )}
+        </section>
+      </div>
+
+      {editing && editing.criteria.length > 0 && (
+        <OpponentDialog
+          initial={editing.criteria}
+          me={me}
+          spreads={spreads}
+          cp={cp}
+          onSave={(criteria) => saveGroup(editing.indices, criteria)}
+          onRemove={
+            'isNew' in editing ? undefined : () => removeGroup(editing.indices)
+          }
+          onClose={() => edit(null)}
+        />
+      )}
+
+      {exploring && (
+        <ExploreDialog
+          me={me}
+          spreads={spreads}
+          cp={cp}
+          isTarget={isTarget}
+          onAdd={addTarget}
+          onRemove={removeTarget}
+          onClose={() => explore(false)}
+        />
+      )}
+
+      {editingMinimum && (
+        <MinimumDialog
+          initial={editingMinimum.minimum}
+          spreads={spreads}
+          onSave={(minimum) => setMinimum(editingMinimum.index, minimum)}
+          onRemove={
+            'isNew' in editingMinimum
+              ? undefined
+              : () => setMinimum(editingMinimum.index, null)
+          }
+          onClose={() => editMinimum(null)}
+        />
+      )}
+    </>
+  );
+};
+
+export default SpreadCalcPage;
