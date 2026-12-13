@@ -107,22 +107,22 @@ const CHASING: { key: Chasing; name: string; hint: string }[] = [
   {
     key: 'attack',
     name: 'Attack',
-    hint: 'Breakpoint (deal more damage)',
+    hint: 'Find a breakpoint to deal more damage.',
   },
   {
     key: 'defense',
     name: 'Defense',
-    hint: 'Bulkpoint (take less damage)',
+    hint: 'Find a bulkpoint to take less damage.',
   },
   {
     key: 'priority',
     name: 'CAP',
-    hint: 'Charged attack priority (win ties)',
+    hint: 'Win charged attack priority when both Pokémon use a charged move at once.',
   },
   {
     key: 'survive',
     name: 'Survive',
-    hint: 'Enough HP to outlast a run of attacks',
+    hint: 'Keep enough HP to survive a sequence of attacks.',
   },
 ];
 
@@ -1359,8 +1359,6 @@ const segmentStyle = (checked: boolean) =>
       ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
       : 'text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-gray-800'
   }`;
-const TARGET_CHOICE = 'bg-gray-100 dark:bg-gray-700/70';
-const TARGET_HOVER = 'hover:bg-gray-50 dark:hover:bg-gray-700/40';
 
 const TARGET_LABEL = 'text-xs text-gray-600 dark:text-gray-300';
 
@@ -1987,46 +1985,47 @@ const RequirementEditor: FC<{
         open
         onToggle={onFold}
       />
-      <div className='grid grid-cols-2 gap-1.5 p-2'>
-        {CHASING.map((chasing) => (
-          <button
-            key={chasing.key}
-            type='button'
-            aria-pressed={criterion.chasing === chasing.key}
-            onClick={() =>
-              onChange({
-                chasing: chasing.key,
-                move:
-                  chasing.key === 'priority'
-                    ? ''
-                    : getMoves(
-                        chasing.key === 'attack'
-                          ? me
-                          : { pokemon: opponent, shadow: opponentShadow },
-                      )[0],
-                damage: null,
-                ...(chasing.key === 'survive' &&
-                  !criterion.hits?.length && {
-                    hits: getDefaultHits(opponent),
-                  }),
-              })
-            }
-            className={`flex flex-col p-2 text-left rounded-md focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-              criterion.chasing === chasing.key ? TARGET_CHOICE : TARGET_HOVER
-            }`}
-          >
-            <span className='flex items-center gap-1 text-sm font-semibold'>
-              {chasing.name}
-              {criterion.chasing === chasing.key && (
-                <CheckIcon className='w-4 h-4' aria-hidden />
-              )}
-            </span>
-            <span className={`block ${TARGET_LABEL}`}>{chasing.hint}</span>
-          </button>
-        ))}
-      </div>
+      <div className='p-3 space-y-3'>
+        <RadioGroup
+          value={criterion.chasing}
+          onChange={(chasing: Chasing) =>
+            onChange({
+              chasing,
+              move:
+                chasing === 'priority'
+                  ? ''
+                  : getMoves(
+                      chasing === 'attack'
+                        ? me
+                        : { pokemon: opponent, shadow: opponentShadow },
+                    )[0],
+              damage: null,
+              ...(chasing === 'survive' &&
+                !criterion.hits?.length && {
+                  hits: getDefaultHits(opponent),
+                }),
+            })
+          }
+        >
+          <RadioGroup.Label className='sr-only'>
+            Requirement type
+          </RadioGroup.Label>
+          <div className={SEGMENTS}>
+            {CHASING.map(({ key, name }) => (
+              <RadioGroup.Option
+                key={key}
+                value={key}
+                className={({ checked }) => segmentStyle(checked)}
+              >
+                {name}
+              </RadioGroup.Option>
+            ))}
+          </div>
+          <RadioGroup.Description className={`mt-1.5 ${TARGET_LABEL}`}>
+            {CHASING.find(({ key }) => key === criterion.chasing)?.hint}
+          </RadioGroup.Description>
+        </RadioGroup>
 
-      <div className='p-3 pt-2 space-y-3'>
         {criterion.chasing === 'survive' ? (
           <HitsEditor
             opponent={opponent}
@@ -2121,7 +2120,9 @@ const RequirementEditor: FC<{
                 aria-pressed={chosen}
                 onClick={() => onChange({ damage: option.damage })}
                 className={`grid w-full items-center min-h-[40px] px-2 py-1 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
-                  chosen ? TARGET_CHOICE : TARGET_HOVER
+                  chosen
+                    ? 'bg-gray-100 dark:bg-gray-700/70'
+                    : 'hover:bg-gray-50 dark:hover:bg-gray-700/40'
                 }`}
               >
                 <span className='flex items-center gap-1 font-semibold'>
@@ -2213,7 +2214,7 @@ const OpponentForm: FC<{
     <Sheet
       onClose={onClose}
       initialFocus={doneButton}
-      className='target-controls w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
+      className='target-controls opponent-fields w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
     >
       {(leaving) => (
         <>
