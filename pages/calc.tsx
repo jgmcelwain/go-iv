@@ -24,7 +24,6 @@ import {
   DotsVerticalIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
-  MinusIcon,
   PlusIcon,
   SearchIcon,
   XIcon,
@@ -56,6 +55,7 @@ import {
   createTargetSearch,
   TARGET_BATCH,
   DEFAULT_LEVEL_CAP,
+  NO_STAGES,
   IV_PRESET_NAMES,
   RANK_1,
   getDefaultHits,
@@ -103,27 +103,11 @@ const FIELD_LABEL = 'text-xs text-gray-500 dark:text-gray-400';
 const SELECT =
   'block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900';
 
-const CHASING: { key: Chasing; name: string; hint: string }[] = [
-  {
-    key: 'attack',
-    name: 'Attack',
-    hint: 'Deal more damage',
-  },
-  {
-    key: 'defense',
-    name: 'Defense',
-    hint: 'Take less damage',
-  },
-  {
-    key: 'priority',
-    name: 'CAP',
-    hint: 'Win attack ties',
-  },
-  {
-    key: 'survive',
-    name: 'Survive',
-    hint: 'Keep at least 1 HP',
-  },
+const CHASING: { key: Chasing; name: string }[] = [
+  { key: 'attack', name: 'Breakpoint' },
+  { key: 'defense', name: 'Bulkpoint' },
+  { key: 'priority', name: 'CAP' },
+  { key: 'survive', name: 'Survive' },
 ];
 
 const chasedStat = (chasing: Chasing): MinimumStat['stat'] =>
@@ -216,8 +200,7 @@ const DEFAULT_CHOICES: Choices = {
       chasing: 'attack',
       move: 'PECK',
       damage: null,
-      attackStage: 0,
-      defenseStage: 0,
+      stages: NO_STAGES,
     },
     {
       enabled: true,
@@ -228,8 +211,7 @@ const DEFAULT_CHOICES: Choices = {
       chasing: 'defense',
       move: 'DRAGON_BREATH',
       damage: null,
-      attackStage: 0,
-      defenseStage: 0,
+      stages: NO_STAGES,
     },
   ],
 };
@@ -250,10 +232,22 @@ const toStage = (value: unknown) =>
 const formatStage = (stage: number) =>
   stage > 0 ? `+${stage}` : stage < 0 ? `−${-stage}` : '0';
 
-const STAGE_STATS = [
-  { key: 'attackStage', name: 'attack', short: 'Atk', isAttackers: true },
-  { key: 'defenseStage', name: 'defense', short: 'Def', isAttackers: false },
+const STAGE_ROWS = [
+  { name: 'Attack', short: 'Atk', keys: ['yourAttack', 'theirAttack'] },
+  { name: 'Defense', short: 'Def', keys: ['yourDefense', 'theirDefense'] },
 ] as const;
+
+function describeStages(stages: Criterion['stages']) {
+  return ['You', 'Them']
+    .flatMap((side, index) => {
+      const changes = STAGE_ROWS.flatMap(({ short, keys }) => {
+        const stage = stages[keys[index]];
+        return stage ? [`${short} ${formatStage(stage)}`] : [];
+      });
+      return changes.length ? [`${side} ${changes.join(', ')}`] : [];
+    })
+    .join(' · ');
+}
 
 const CHIP =
   'flex items-center py-1 text-sm font-semibold transition-colors border rounded-lg hover:text-blue-500 dark:hover:text-blue-300 focus-visible-ring';
@@ -306,50 +300,17 @@ const FoldButton: FC<{
   </button>
 );
 
-const STAGE_STEP =
-  'flex items-center justify-center flex-1 h-8 rounded hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
-
-const StageStepper: FC<{
-  pokemon: string;
-  stat: string;
-  stage: number;
-  onChange: (stage: number) => void;
-}> = ({ pokemon, stat, stage, onChange }) => (
-  <div role='group' aria-label={`${pokemon}’s ${stat}`}>
-    <div className={`flex gap-1 ${TARGET_LABEL}`}>
-      <span className='truncate' title={pokemon}>
-        {pokemon}
-      </span>
-      <span className='font-semibold capitalize'>{stat}</span>
-    </div>
-    <div className={`${SEGMENTS} mt-1 items-center`}>
-      <button
-        type='button'
-        aria-label={`Lower ${pokemon}’s ${stat}`}
-        disabled={!STAGES.includes(stage - 1)}
-        onClick={() => onChange(stage - 1)}
-        className={STAGE_STEP}
-      >
-        <MinusIcon className='w-4 h-4' aria-hidden />
-      </button>
-      <output className='w-7 text-sm font-semibold text-center tabular-nums'>
-        {formatStage(stage)}
-      </output>
-      <button
-        type='button'
-        aria-label={`Raise ${pokemon}’s ${stat}`}
-        disabled={!STAGES.includes(stage + 1)}
-        onClick={() => onChange(stage + 1)}
-        className={STAGE_STEP}
-      >
-        <PlusIcon className='w-4 h-4' aria-hidden />
-      </button>
-    </div>
-  </div>
-);
-
-function toCriterion(value: Partial<Criterion> | null): Criterion[] {
+function toCriterion(
+  value:
+    | (Partial<Criterion> & { attackStage?: number; defenseStage?: number })
+    | null,
+): Criterion[] {
   if (!value || !getPokemonByID(String(value.opponent))) return [];
+  const stages: Partial<Criterion['stages']> =
+    value.stages ??
+    (value.chasing === 'attack'
+      ? { yourAttack: value.attackStage, theirDefense: value.defenseStage }
+      : { theirAttack: value.attackStage, yourDefense: value.defenseStage });
   return [
     {
       enabled: value.enabled !== false,
@@ -363,8 +324,12 @@ function toCriterion(value: Partial<Criterion> | null): Criterion[] {
         CHASING.find(({ key }) => key === value.chasing)?.key ?? 'attack',
       move: String(value.move ?? ''),
       damage: Number.isInteger(value.damage) ? Number(value.damage) : null,
-      attackStage: toStage(value.attackStage),
-      defenseStage: toStage(value.defenseStage),
+      stages: {
+        yourAttack: toStage(stages.yourAttack),
+        yourDefense: toStage(stages.yourDefense),
+        theirAttack: toStage(stages.theirAttack),
+        theirDefense: toStage(stages.theirDefense),
+      },
       ...(value.chasing === 'survive' && {
         hits: (Array.isArray(value.hits) ? value.hits : []).map(
           (hit: Partial<Hit> | null) => ({
@@ -548,7 +513,7 @@ function useSpreadCalc() {
   const cardOf = ({ criterion, result }: Target) =>
     `${result.opponent.id} ${String(result.opponentShadow)} ${ivsKey(
       result.opponentSpread.ivs,
-    )} ${criterion.levelCap}`;
+    )} ${criterion.levelCap} ${Object.values(criterion.stages).join(',')}`;
   const cardKeyOf = (target: (typeof targets)[number]) =>
     target.kind === 'criterion' ? cardOf(target) : `minimum ${target.index}`;
   const opponentCards = Array.from(new Set(requirements.map(cardOf)))
@@ -644,8 +609,7 @@ function useSpreadCalc() {
       other.chasing === criterion.chasing &&
       result.move === criterion.move &&
       result.target.damage === criterion.damage &&
-      other.attackStage === 0 &&
-      other.defenseStage === 0;
+      !Object.values(other.stages).some(Boolean);
 
   return {
     me,
@@ -779,8 +743,6 @@ const MOVE_GROUPS = [
   { name: 'Charged', isIn: (move: string) => !isFastMove(move) },
 ];
 
-const TARGET_COLUMNS = 'grid-cols-[4fr_3fr_3fr] gap-x-2';
-
 const MENU =
   'overflow-hidden text-sm bg-white border border-gray-200 rounded-lg shadow-lg focus:outline-none dark:bg-gray-700 dark:border-gray-600';
 const menuItem = (active: boolean) =>
@@ -810,30 +772,25 @@ function getSimLink(
   { opponent, opponentShadow, opponentSpread, move }: CriterionResult,
 ) {
   const attacking = criterion.chasing === 'attack';
-  const attackerSide = {
-    move,
-    attackStage: criterion.attackStage,
-    defenseStage: 0,
-  };
-  const defenderSide = {
-    move: null,
-    attackStage: 0,
-    defenseStage: criterion.defenseStage,
-  };
+  const { stages } = criterion;
   return getPvpokeBattleLink(
     cp,
     {
       ...me,
       ivs: spread.ivs,
       level: spread.level,
-      ...(attacking ? attackerSide : defenderSide),
+      move: attacking ? move : null,
+      attackStage: stages.yourAttack,
+      defenseStage: stages.yourDefense,
     },
     {
       pokemon: opponent,
       shadow: opponentShadow,
       ivs: opponentSpread.ivs,
       level: opponentSpread.level,
-      ...(attacking ? defenderSide : attackerSide),
+      move: attacking ? null : move,
+      attackStage: stages.theirAttack,
+      defenseStage: stages.theirDefense,
     },
   );
 }
@@ -848,31 +805,6 @@ const describeRequirement = (criterion: Criterion, result: CriterionResult) =>
       ? describeHits(criterion)
       : MOVES[result.move]?.name ?? '',
   );
-
-const RequirementGoal: FC<{
-  criterion: Criterion;
-  result: CriterionResult;
-}> = ({ criterion, result }) => (
-  <>
-    {describeRequirement(criterion, result).goal}
-    {criterion.chasing !== 'priority' &&
-      STAGE_STATS.filter(({ key }) => criterion[key] !== 0).map(
-        ({ key, short, isAttackers }) => (
-          <span
-            key={key}
-            className={`ml-1.5 px-1 rounded font-semibold whitespace-nowrap ${
-              criterion[key] > 0 ? GREEN : RED
-            }`}
-          >
-            {(criterion.chasing === 'attack') === isAttackers
-              ? 'Your'
-              : 'Their'}{' '}
-            {short} {formatStage(criterion[key])}
-          </span>
-        ),
-      )}
-  </>
-);
 
 const RequirementLine: FC<{
   goal?: ReactNode;
@@ -1003,6 +935,9 @@ const OpponentCard: FC<{
           <span className={`whitespace-nowrap tabular-nums ${FIELD_LABEL}`}>
             {describeBuild(opponentSpread)}
           </span>
+          <span className={`block empty:hidden ${FIELD_LABEL}`}>
+            {describeStages(requirements[0].criterion.stages)}
+          </span>
         </span>
       </>
     }
@@ -1012,7 +947,7 @@ const OpponentCard: FC<{
       ({ index, criterion, result, enabled, coveredBy, limit }) => (
         <RequirementLine
           key={index}
-          goal={<RequirementGoal criterion={criterion} result={result} />}
+          goal={describeRequirement(criterion, result).goal}
           limit={limit}
           stat={statChased(criterion.chasing)}
           faded={card.enabled && !enabled}
@@ -1030,9 +965,10 @@ const useLeaving = () => useState<(() => void) | null>(null);
 const Sheet: FC<{
   onClose: () => void;
   initialFocus?: RefObject<HTMLButtonElement>;
+  alignTop?: boolean;
   className: string;
   children: (leaving: (act: () => void) => () => void) => ReactNode;
-}> = ({ onClose, initialFocus, className, children }) => {
+}> = ({ onClose, initialFocus, alignTop, className, children }) => {
   const [afterLeave, setAfterLeave] = useLeaving();
   const leaving = (act: () => void) => () => setAfterLeave(() => act);
 
@@ -1060,7 +996,13 @@ const Sheet: FC<{
           <div className='fixed inset-0 bg-black/50' aria-hidden />
         </Transition.Child>
 
-        <div className='fixed inset-0 flex items-end justify-center sm:items-center sm:p-4'>
+        <div
+          className={`fixed inset-0 flex justify-center ${
+            alignTop
+              ? 'items-start pt-[6dvh] pb-2 sm:pt-[10dvh] sm:pb-4'
+              : 'items-end sm:items-center sm:p-4'
+          }`}
+        >
           <Transition.Child
             as={Fragment}
             enter='transition duration-200 ease-out motion-reduce:transition-none'
@@ -1854,7 +1796,7 @@ const HitsEditor: FC<{
     });
 
   return (
-    <div className='space-y-2'>
+    <div className='mt-3 space-y-2'>
       <span className={TARGET_LABEL}>{opponent.name}&apos;s attacks</span>
 
       {hits.map((hit, index) => (
@@ -1932,45 +1874,14 @@ const HitsEditor: FC<{
   );
 };
 
-const RequirementSummary: FC<{
-  criterion: Criterion;
-  result: CriterionResult;
-  open: boolean;
-  onToggle: () => void;
-}> = ({ criterion, result, open, onToggle }) => (
-  <button
-    type='button'
-    aria-expanded={open}
-    onClick={onToggle}
-    className={`flex items-center w-full px-3 py-2 text-left border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-      open ? 'rounded-t-lg' : 'border rounded-lg'
-    }`}
-  >
-    <span className='flex-grow min-w-0'>
-      <RequirementLine
-        goal={<RequirementGoal criterion={criterion} result={result} />}
-        limit={describeRequirement(criterion, result).limit}
-        stat={statChased(criterion.chasing)}
-      />
-    </span>
-    <ChevronDownIcon
-      className={`w-5 h-5 ml-2 text-gray-500 dark:text-gray-400 ${
-        open ? 'rotate-180' : ''
-      }`}
-      aria-hidden
-    />
-  </button>
-);
-
 const RequirementEditor: FC<{
   criterion: Criterion;
   result: CriterionResult;
   total: number;
   me: Battler;
   onChange: (changes: Partial<Criterion>) => void;
-  onFold: () => void;
   onRemove?: () => void;
-}> = ({ criterion, result, total, me, onChange, onFold, onRemove }) => {
+}> = ({ criterion, result, total, me, onChange, onRemove }) => {
   const { opponent, opponentShadow, target } = result;
   const attacking = criterion.chasing === 'attack';
   const options = result.options.some(
@@ -1979,171 +1890,135 @@ const RequirementEditor: FC<{
     ? result.options
     : [...result.options, target];
 
+  const damageGoal = attacking || criterion.chasing === 'defense';
   return (
-    <fieldset className='min-w-0 border border-gray-300 rounded-lg dark:border-gray-600'>
-      <legend className='sr-only'>Chasing</legend>
-      <RequirementSummary
-        criterion={criterion}
-        result={result}
-        open
-        onToggle={onFold}
-      />
-      <div className='px-3 pt-1 pb-3 space-y-3'>
-        <RadioGroup
-          value={criterion.chasing}
-          onChange={(chasing: Chasing) =>
-            onChange({
-              chasing,
-              move:
-                chasing === 'priority'
-                  ? ''
-                  : getMoves(
-                      chasing === 'attack'
-                        ? me
-                        : { pokemon: opponent, shadow: opponentShadow },
-                    )[0],
-              damage: null,
-              ...(chasing === 'survive' &&
-                !criterion.hits?.length && {
-                  hits: getDefaultHits(opponent),
-                }),
-            })
-          }
-        >
-          <RadioGroup.Label className='sr-only'>
-            Requirement type
-          </RadioGroup.Label>
-          <div className='target-segments grid grid-cols-2 gap-0.5 p-[3px]'>
-            {CHASING.map(({ key, name, hint }) => (
-              <RadioGroup.Option
-                key={key}
-                value={key}
-                className={({ checked }) => segmentStyle(checked)}
-              >
-                <div className='h-full w-full py-1.5 min-[360px]:px-1 sm:px-0'>
-                  <RadioGroup.Label as='span'>{name}</RadioGroup.Label>
-                  <RadioGroup.Description className='text-xs font-normal opacity-90'>
-                    {hint}
-                  </RadioGroup.Description>
-                </div>
-              </RadioGroup.Option>
-            ))}
-          </div>
-        </RadioGroup>
-
-        {criterion.chasing === 'survive' ? (
-          <HitsEditor
-            opponent={opponent}
-            moves={result.moves}
-            hits={criterion.hits ?? []}
-            shielded={criterion.shielded ?? 0}
-            onChange={onChange}
-          />
-        ) : (
-          result.moves.length > 0 && (
-            <label className='block'>
-              <span className={TARGET_LABEL}>
-                {attacking
-                  ? `${me.pokemon.name}'s move`
-                  : `${opponent.name}'s move`}
-              </span>
-              <select
-                value={result.move}
-                onChange={(evt) =>
-                  onChange({ move: evt.target.value, damage: null })
-                }
-                className={SELECT}
-              >
-                {MOVE_GROUPS.map(({ name, isIn }) => (
-                  <optgroup key={name} label={name}>
-                    {result.moves.filter(isIn).map((move) => (
-                      <option key={move} value={move}>
-                        {MOVES[move].name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-          )
-        )}
-
-        {result.moves.length > 0 && (
-          <div className='grid grid-cols-2 gap-2'>
-            {STAGE_STATS.map(({ key, name, isAttackers }) => (
-              <StageStepper
-                key={key}
-                pokemon={
-                  attacking === isAttackers ? me.pokemon.name : opponent.name
-                }
-                stat={name}
-                stage={criterion[key]}
-                onChange={(stage) => onChange({ [key]: stage, damage: null })}
-              />
-            ))}
-          </div>
-        )}
-
-        <div>
-          <div className={`grid px-2 ${TARGET_COLUMNS} ${TARGET_LABEL}`}>
-            <span>
-              {attacking || criterion.chasing === 'defense'
-                ? 'Target damage'
-                : 'Target'}
-            </span>
-            <span>{statChased(criterion.chasing)} needed</span>
-            <span className='text-right'>Matches</span>
-          </div>
-
-          {options.map((option) => {
-            const { short, limit } = describeTarget(
-              criterion.chasing,
-              option,
-              '',
-            );
-            const chosen = option.damage === target.damage;
-
-            return (
-              <button
-                key={option.damage}
-                type='button'
-                aria-pressed={chosen}
-                onClick={() => onChange({ damage: option.damage })}
-                className={`grid w-full items-center min-h-[40px] px-2 py-1 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
-                  chosen
-                    ? 'bg-gray-100 dark:bg-gray-700/70'
-                    : 'hover:bg-gray-50 dark:hover:bg-gray-700/40'
-                }`}
-              >
-                <span className='flex items-center gap-1 font-semibold'>
-                  {short}
-                  {chosen && (
-                    <CheckIcon className='w-4 h-4 shrink-0' aria-hidden />
-                  )}
-                </span>
-                <span>{limit}</span>
-                <span className='text-right'>
-                  {option.spreadCount}{' '}
-                  <span className={TARGET_LABEL}>
-                    {formatShare(option.spreadCount, total)}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {onRemove && (
-          <button
-            type='button'
-            onClick={onRemove}
-            className='text-sm font-semibold text-red-600 rounded dark:text-red-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+    <>
+      <div className={damageGoal ? 'grid min-[360px]:grid-cols-2 gap-2' : ''}>
+        <label>
+          <span className={TARGET_LABEL}>Goal</span>
+          <select
+            className={`${SELECT} text-sm`}
+            value={criterion.chasing}
+            onChange={(evt) => {
+              const chasing = evt.target.value as Chasing;
+              onChange({
+                chasing,
+                move:
+                  chasing === 'priority'
+                    ? ''
+                    : getMoves(
+                        chasing === 'attack'
+                          ? me
+                          : { pokemon: opponent, shadow: opponentShadow },
+                      )[0],
+                damage: null,
+                ...(chasing === 'survive' &&
+                  !criterion.hits?.length && {
+                    hits: getDefaultHits(opponent),
+                  }),
+              });
+            }}
           >
-            Remove this requirement
-          </button>
+            {CHASING.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {damageGoal && (
+          <label className='block'>
+            <span className={TARGET_LABEL}>
+              {attacking ? 'Your move' : `${opponent.name}’s move`}
+            </span>
+            <select
+              className={`${SELECT} text-sm`}
+              value={result.move}
+              onChange={(evt) =>
+                onChange({ move: evt.target.value, damage: null })
+              }
+            >
+              {MOVE_GROUPS.map(({ name, isIn }) => (
+                <optgroup key={name} label={name}>
+                  {result.moves.filter(isIn).map((move) => (
+                    <option key={move} value={move}>
+                      {MOVES[move].name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
         )}
       </div>
-    </fieldset>
+      {criterion.chasing === 'survive' && (
+        <HitsEditor
+          opponent={opponent}
+          moves={result.moves}
+          hits={criterion.hits ?? []}
+          shielded={criterion.shielded ?? 0}
+          onChange={onChange}
+        />
+      )}
+      <fieldset className='min-w-0 mt-4'>
+        <legend className='text-sm font-semibold'>
+          {damageGoal ? `Damage per ${MOVES[result.move].name}` : 'Target'}
+        </legend>
+        {options.map((option) => {
+          const { short, limit } = describeTarget(
+            criterion.chasing,
+            option,
+            '',
+          );
+          const chosen = option.damage === target.damage;
+          return (
+            <label
+              key={option.damage}
+              className={`flex items-center gap-3 px-3 py-2.5 mt-2 text-sm rounded-lg border tabular-nums ${
+                options.length > 1 ? 'cursor-pointer' : ''
+              } ${chosen ? CHIP_ON : CHIP_OFF + ' hover:border-blue-400'}`}
+            >
+              {options.length > 1 && (
+                <input
+                  type='radio'
+                  name='damage'
+                  checked={chosen}
+                  onChange={() => onChange({ damage: option.damage })}
+                  className='w-4 h-4 shrink-0 accent-blue-600'
+                />
+              )}
+              <span>
+                <strong className='font-semibold'>
+                  {damageGoal
+                    ? attacking
+                      ? `${option.damage}+ damage`
+                      : `${option.damage} or less`
+                    : short}
+                </strong>
+                <span className={`block ${TARGET_LABEL}`}>
+                  {statChased(criterion.chasing)} {limit}
+                </span>
+              </span>
+              <span className='ml-auto text-right'>
+                {formatShare(option.spreadCount, total)}
+                <span className={`block ${TARGET_LABEL}`}>
+                  {spreadCount(option.spreadCount)}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {onRemove && (
+        <button
+          type='button'
+          onClick={onRemove}
+          className='mt-1 min-h-[40px] text-sm font-semibold text-red-600 rounded dark:text-red-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+        >
+          Remove requirement
+        </button>
+      )}
+    </>
   );
 };
 
@@ -2187,6 +2062,22 @@ const OpponentForm: FC<{
   const presetInUse = ivPresets.find(
     (preset) => ivsKey(preset.ivs) === ivsKey(opponentSpread.ivs),
   );
+  const stages = first.stages;
+  const stageCount = Object.values(stages).filter(Boolean).length;
+  const sides = [
+    { name: me.pokemon.name, side: 'You' },
+    { name: opponent.name, side: 'Them' },
+  ];
+  const changeStages = (next: Criterion['stages']) =>
+    onChangeAll((draft) => {
+      const affected =
+        draft.chasing === 'attack'
+          ? next.yourAttack !== stages.yourAttack ||
+            next.theirDefense !== stages.theirDefense
+          : next.theirAttack !== stages.theirAttack ||
+            next.yourDefense !== stages.yourDefense;
+      return { stages: next, damage: affected ? null : draft.damage };
+    });
   const changeLevelCap = (levelCap: LevelCapNumber) => {
     const samePreset =
       presetInUse &&
@@ -2204,40 +2095,59 @@ const OpponentForm: FC<{
     <Sheet
       onClose={onClose}
       initialFocus={doneButton}
-      className='target-controls opponent-fields w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
+      alignTop
+      className='target-controls opponent-fields w-full max-h-full px-4 pt-4 overflow-y-auto scroll-pb-20 bg-white rounded-xl sm:px-5 sm:pt-5 max-w-lg dark:bg-gray-800'
     >
       {(leaving) => (
         <>
-          <Dialog.Title className={DIALOG_TITLE}>Opposing Pokémon</Dialog.Title>
-
-          <SpeciesDropdown
-            label='Pokémon'
-            listId='pokemon-list'
-            value={opponent}
-            onChange={(pokemon) =>
-              onChangeAll((draft) => ({
-                opponent: pokemon.id,
-                shadow: false,
-                ivs: null,
-                damage: null,
-                ...(draft.chasing === 'survive' && {
-                  hits: getDefaultHits(pokemon),
-                }),
-              }))
-            }
-          />
-
+          <Dialog.Title className={DIALOG_TITLE}>Opponent</Dialog.Title>
+          <div className='mt-3 [&>label>span]:sr-only'>
+            <SpeciesDropdown
+              label='Pokémon'
+              listId='pokemon-list'
+              value={opponent}
+              onChange={(pokemon) =>
+                onChangeAll((draft) => ({
+                  opponent: pokemon.id,
+                  shadow: false,
+                  ivs: null,
+                  damage: null,
+                  ...(draft.chasing === 'survive' && {
+                    hits: getDefaultHits(pokemon),
+                  }),
+                }))
+              }
+            />
+          </div>
           {canBeShadow(opponent) && (
             <ShadowChip
               shadow={first.shadow}
               onChange={(shadow) =>
                 onChangeAll(() => ({ shadow, damage: null }))
               }
-              className='ring-offset-white dark:ring-offset-gray-800'
+              className='mt-2 ring-offset-white dark:ring-offset-gray-800'
             />
           )}
 
-          <div>
+          <details className='group open:pb-4'>
+            <summary
+              className={`flex gap-2 items-center cursor-pointer min-h-[40px] focus-visible-ring rounded ${TARGET_LABEL}`}
+            >
+              {[
+                STATS.map(({ key }) => opponentSpread.ivs[key]).join('/'),
+                presetInUse?.name,
+                `Level ${opponentSpread.level}`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              <span className='ml-auto whitespace-nowrap font-semibold text-blue-600 dark:text-blue-300'>
+                Edit IVs
+              </span>
+              <ChevronDownIcon
+                className='w-4 h-4 shrink-0 group-open:rotate-180'
+                aria-hidden
+              />
+            </summary>
             <div className='grid grid-cols-4 gap-1.5 sm:gap-2 items-end'>
               {STATS.map((stat) => (
                 <label key={stat.key} className='block'>
@@ -2304,77 +2214,186 @@ const OpponentForm: FC<{
                 );
               })}
             </div>
-          </div>
-
-          <div className='space-y-2'>
-            {requirements.map(({ criterion, result }, index) =>
-              index === open ? (
-                <RequirementEditor
-                  key={index}
-                  criterion={criterion}
-                  result={result}
-                  total={total}
-                  me={me}
-                  onChange={(changes) => onChange(index, changes)}
-                  onFold={() => onOpen(-1)}
-                  onRemove={
-                    requirements.length > 1
-                      ? () => onRemoveRequirement(index)
-                      : undefined
-                  }
-                />
-              ) : (
-                <RequirementSummary
-                  key={index}
-                  criterion={criterion}
-                  result={result}
-                  open={false}
-                  onToggle={() => onOpen(index)}
-                />
-              ),
-            )}
-
-            <div className='flex items-baseline gap-x-3'>
-              {requirements.length > 1 && (
-                <p
-                  title={exactShare({ count: matches, total })}
-                  className='text-sm cursor-help tabular-nums'
-                >
-                  <span className='font-semibold'>
-                    {formatShare(matches, total)}
-                  </span>{' '}
-                  <span className={TARGET_LABEL}>
-                    of spreads meet all {requirements.length}
-                  </span>
-                </p>
-              )}
+          </details>
+          <details className='group open:pb-4'>
+            <summary
+              className={`flex items-center gap-2 min-h-[40px] cursor-pointer focus-visible-ring rounded ${TARGET_LABEL}`}
+            >
+              <span className='mr-auto'>Stat changes</span>
+              <span className='font-semibold text-blue-600 dark:text-blue-300 group-open:hidden'>
+                {stageCount ? `${stageCount} active` : 'None'}
+              </span>
+              <ChevronDownIcon
+                className='w-4 h-4 shrink-0 group-open:rotate-180'
+                aria-hidden
+              />
+            </summary>
+            <div className='grid grid-cols-[auto_repeat(2,minmax(0,1fr))] items-center gap-x-3 gap-y-1.5 text-sm'>
               <button
                 type='button'
-                onClick={() =>
-                  onAdd({
-                    ...DEFAULT_CHOICES.criteria[0],
-                    opponent: first.opponent,
-                    shadow: first.shadow,
-                    ivs: first.ivs,
-                    levelCap: first.levelCap,
-                    move: getMoves(me)[0],
-                  })
-                }
-                className={`${SIM_LINK} ml-auto py-1 text-sm whitespace-nowrap`}
+                disabled={!stageCount}
+                onClick={() => changeStages(NO_STAGES)}
+                className={`${SIM_LINK} text-xs disabled:invisible min-h-[32px]`}
               >
-                <PlusIcon className='w-4 h-4 mr-1' aria-hidden />
-                Add requirement
+                Reset
               </button>
+              {sides.map(({ name, side }) => (
+                <span
+                  key={side}
+                  className='self-end text-center text-xs font-semibold break-words'
+                >
+                  {name}{' '}
+                  <span className='block font-normal text-gray-500 dark:text-gray-400 sm:inline'>
+                    ({side})
+                  </span>
+                </span>
+              ))}
+              {STAGE_ROWS.map(({ name, keys }) => (
+                <Fragment key={name}>
+                  <span className={TARGET_LABEL}>{name}</span>
+                  {keys.map((key, index) => {
+                    const stage = stages[key];
+                    return (
+                      <select
+                        key={key}
+                        aria-label={`${sides[index].name} (${sides[index].side}) ${name}`}
+                        value={stage}
+                        onChange={(event) =>
+                          changeStages({
+                            ...stages,
+                            [key]: Number(event.target.value),
+                          })
+                        }
+                        className={`form-select w-full min-w-0 px-7 text-center font-semibold tabular-nums focus-ring ring-offset-white dark:ring-offset-gray-800 ${
+                          stage > 0
+                            ? '!text-green-700 dark:!text-green-300'
+                            : stage < 0
+                            ? '!text-red-700 dark:!text-red-300'
+                            : '!text-gray-500 dark:!text-gray-400'
+                        }`}
+                      >
+                        {STAGES.map((value) => (
+                          <option
+                            key={value}
+                            value={value}
+                            className='text-gray-900 dark:text-gray-100'
+                          >
+                            {formatStage(value)}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  })}
+                </Fragment>
+              ))}
             </div>
+          </details>
+          <div className='divide-y divide-gray-200 border-t border-gray-200 dark:divide-gray-700 dark:border-gray-700'>
+            {requirements.map(({ criterion, result }, index) => (
+              <div
+                key={index}
+                className={requirements.length === 1 ? 'pt-3' : ''}
+              >
+                {requirements.length > 1 && (
+                  <button
+                    type='button'
+                    aria-expanded={open === index}
+                    onClick={() => onOpen(open === index ? -1 : index)}
+                    className='flex items-center justify-between gap-2 w-full py-3 text-left text-sm font-semibold rounded focus-visible-ring'
+                  >
+                    {open === index ? (
+                      <span className='text-blue-600 dark:text-blue-300'>
+                        Requirement {index + 1}
+                      </span>
+                    ) : (
+                      <span>
+                        {describeRequirement(criterion, result).goal}
+                        <span
+                          className={`block mt-1 font-normal tabular-nums ${TARGET_LABEL}`}
+                        >
+                          {statChased(criterion.chasing)}{' '}
+                          {describeRequirement(criterion, result).limit}
+                        </span>
+                      </span>
+                    )}
+                    <ChevronDownIcon
+                      className={`w-5 h-5 shrink-0 text-gray-500 dark:text-gray-400 ${
+                        open === index ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden
+                    />
+                  </button>
+                )}
+                {index === open && (
+                  <RequirementEditor
+                    criterion={criterion}
+                    result={result}
+                    total={total}
+                    me={me}
+                    onChange={(changes) => onChange(index, changes)}
+                    onRemove={
+                      requirements.length > 1
+                        ? () => onRemoveRequirement(index)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+          <div className='flex flex-wrap justify-between items-center py-1 gap-x-3'>
+            <button
+              type='button'
+              onClick={() =>
+                onAdd({
+                  ...DEFAULT_CHOICES.criteria[0],
+                  opponent: first.opponent,
+                  shadow: first.shadow,
+                  ivs: first.ivs,
+                  levelCap: first.levelCap,
+                  stages: first.stages,
+                  move: getMoves(me)[0],
+                })
+              }
+              className={`${SIM_LINK} min-h-[40px] text-sm whitespace-nowrap`}
+            >
+              <PlusIcon className='w-4 h-4 mr-1' aria-hidden />
+              Add requirement
+            </button>
+            {onRemove && (
+              <button
+                type='button'
+                onClick={leaving(onRemove)}
+                className='min-h-[40px] text-sm font-semibold text-red-600 dark:text-red-300 rounded focus-visible-ring'
+              >
+                Remove opponent
+              </button>
+            )}
           </div>
 
-          <div className='sticky bottom-0 px-3 pb-3 -mx-3 border-t border-gray-200 bg-white sm:px-5 sm:-mx-5 dark:bg-gray-800 dark:border-gray-700'>
-            <DialogButtons
-              saveButton={doneButton}
-              onSave={leaving(onSave)}
-              onRemove={onRemove && leaving(onRemove)}
-              onClose={leaving(onClose)}
-            />
+          <div className='sticky bottom-0 flex flex-wrap items-center justify-between px-4 pt-1 pb-3 -mx-4 border-t border-gray-200 bg-white sm:px-5 sm:-mx-5 dark:bg-gray-800 dark:border-gray-700'>
+            {requirements.length > 1 && (
+              <p
+                aria-live='polite'
+                title={exactShare({ count: matches, total })}
+                className='pt-2 text-sm tabular-nums'
+              >
+                <strong>{matches.toLocaleString('en-US')}</strong>{' '}
+                {formatShare(matches, total)}
+                <span className={`block ${TARGET_LABEL}`}>
+                  {requirements.length === 2
+                    ? 'Meet both requirements'
+                    : `Meet all ${requirements.length} requirements`}
+                </span>
+              </p>
+            )}
+            <div className='ml-auto'>
+              <DialogButtons
+                saveButton={doneButton}
+                onSave={leaving(onSave)}
+                onClose={leaving(onClose)}
+              />
+            </div>
           </div>
         </>
       )}

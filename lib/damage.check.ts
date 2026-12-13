@@ -6,6 +6,7 @@ import {
   createTargetSearch,
   getSpreads,
   TARGET_BATCH,
+  NO_STAGES,
 } from './spreadCalc';
 import { packLinkState, unpackLinkState } from './linkState';
 import { MOVES } from '../data/moves';
@@ -99,8 +100,7 @@ const survive = evaluateCriterion(
     chasing: 'survive',
     move: '',
     damage: null,
-    attackStage: 0,
-    defenseStage: 0,
+    stages: NO_STAGES,
     hits: [
       { move: 'ASTONISH', count: 15 },
       { move: 'NIGHT_SHADE', count: 2 },
@@ -120,6 +120,12 @@ strictEqual(
 );
 
 const corsolaIVs = { atk: 0, def: 15, sta: 0 } as const;
+const stages = {
+  yourAttack: 1,
+  yourDefense: -1,
+  theirAttack: 2,
+  theirDefense: -2,
+};
 const linkState = {
   pokemon: 'pyukumuku',
   shadow: true,
@@ -137,8 +143,7 @@ const linkState = {
       chasing: 'defense' as const,
       move: 'POWER_GEM',
       damage: 0,
-      attackStage: 0,
-      defenseStage: -1,
+      stages,
     },
     {
       enabled: true,
@@ -149,8 +154,7 @@ const linkState = {
       chasing: 'survive' as const,
       move: '',
       damage: null,
-      attackStage: 0,
-      defenseStage: 0,
+      stages,
       hits: [
         { move: 'ASTONISH', count: 15 },
         { move: 'NIGHT_SHADE', count: 0 },
@@ -166,11 +170,39 @@ const linkState = {
       chasing: 'priority' as const,
       move: '',
       damage: null,
-      attackStage: 2,
-      defenseStage: 0,
+      stages: NO_STAGES,
     },
   ],
 };
+const [bulkpoint, survival, priority] = linkState.criteria;
+const breakpoint = {
+  ...bulkpoint,
+  chasing: 'attack' as const,
+  move: 'COUNTER',
+  damage: 3,
+};
+for (const goal of [
+  breakpoint,
+  { ...bulkpoint, damage: 50 },
+  survival,
+  priority,
+]) {
+  const target = (changes: typeof stages) =>
+    evaluateCriterion(
+      { ...goal, stages: changes },
+      pyukumuku,
+      pyukumukuSpreads,
+      1500,
+    )?.target.statNeeded;
+  const base = target(NO_STAGES);
+  strictEqual(typeof base, 'number');
+  const outgoing = goal.chasing === 'attack';
+  const incoming = goal.chasing === 'defense' || goal.chasing === 'survive';
+  strictEqual(target({ ...NO_STAGES, yourAttack: 1 }) !== base, outgoing);
+  strictEqual(target({ ...NO_STAGES, theirDefense: 1 }) !== base, outgoing);
+  strictEqual(target({ ...NO_STAGES, yourDefense: 1 }) !== base, incoming);
+  strictEqual(target({ ...NO_STAGES, theirAttack: 1 }) !== base, incoming);
+}
 const packed = packLinkState(linkState);
 strictEqual(/^[\w-]+$/.test(packed), true);
 strictEqual(packed.length < 200, true, `${packed.length}`);
@@ -185,7 +217,7 @@ deepStrictEqual(JSON.parse(JSON.stringify(unpackLinkState(packed))), {
       chasing: 'defense',
       move: 'POWER_GEM',
       damage: 0,
-      defenseStage: -1,
+      stages,
     },
     {
       enabled: true,
@@ -193,6 +225,7 @@ deepStrictEqual(JSON.parse(JSON.stringify(unpackLinkState(packed))), {
       shadow: false,
       ivs: corsolaIVs,
       chasing: 'survive',
+      stages,
       hits: linkState.criteria[1].hits,
       shielded: 1,
     },
@@ -204,7 +237,7 @@ deepStrictEqual(JSON.parse(JSON.stringify(unpackLinkState(packed))), {
       levelCap: 51,
       chasing: 'priority',
       move: '',
-      attackStage: 2,
+      stages: NO_STAGES,
     },
   ],
 });
