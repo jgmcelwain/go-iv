@@ -21,11 +21,21 @@ const KINDS: { [letter: string]: Chasing } = {
 const writeName = (name: string, shadow: boolean) =>
   `${name}${shadow ? '!' : ''}`;
 
-const writeOpponent = ({ opponent, shadow, ivs, levelCap }: Criterion) =>
+const writeOpponent = ({
+  opponent,
+  shadow,
+  ivs,
+  levelCap,
+  stages,
+}: Criterion) =>
   [
     writeName(opponent, shadow),
     ivs ? `${ivs.atk}-${ivs.def}-${ivs.sta}` : '',
     levelCap === DEFAULT_LEVEL_CAP ? '' : levelCap,
+    stages.yourAttack || '',
+    stages.yourDefense || '',
+    stages.theirAttack || '',
+    stages.theirDefense || '',
   ]
     .join(',')
     .replace(/,+$/, '');
@@ -41,8 +51,6 @@ const writeRequirement = (criterion: Criterion) =>
           criterion.shielded || '',
         ]
       : [criterion.move, criterion.damage ?? '']),
-    criterion.attackStage || '',
-    criterion.defenseStage || '',
   ]
     .join(',')
     .replace(/,+$/, '');
@@ -92,7 +100,21 @@ function readText(text: string) {
     }),
     criteria: opponents.flatMap((section) => {
       const [who = '', ...requirements] = section.split('*');
-      const [them, ivs, levelCap] = who.split(',');
+      const [
+        them,
+        ivs,
+        levelCap,
+        yourAttack,
+        yourDefense,
+        theirAttack,
+        theirDefense,
+      ] = who.split(',');
+      const stages = {
+        yourAttack: Number(yourAttack || 0),
+        yourDefense: Number(yourDefense || 0),
+        theirAttack: Number(theirAttack || 0),
+        theirDefense: Number(theirDefense || 0),
+      };
       const [atk, def, sta] = (ivs ?? '').split('-').map(Number);
       return requirements.map((requirement) => {
         const [kind, what = '', amount, attackStage, defenseStage] =
@@ -106,8 +128,12 @@ function readText(text: string) {
           ivs: ivs ? { atk, def, sta } : null,
           levelCap: readNumber(levelCap),
           chasing,
-          attackStage: readNumber(attackStage),
-          defenseStage: readNumber(defenseStage),
+          ...(attackStage || defenseStage
+            ? {
+                attackStage: readNumber(attackStage),
+                defenseStage: readNumber(defenseStage),
+              }
+            : { stages }),
           ...(chasing === 'survive'
             ? {
                 hits: what

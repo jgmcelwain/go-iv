@@ -31,6 +31,13 @@ export type Chasing = 'attack' | 'defense' | 'priority' | 'survive';
 
 export type Hit = { move: MoveID; count: number };
 
+export const NO_STAGES = {
+  yourAttack: 0,
+  yourDefense: 0,
+  theirAttack: 0,
+  theirDefense: 0,
+};
+
 export type Criterion = {
   enabled: boolean;
   opponent: PokemonID;
@@ -40,8 +47,7 @@ export type Criterion = {
   chasing: Chasing;
   move: MoveID;
   damage: number | null;
-  attackStage: number;
-  defenseStage: number;
+  stages: typeof NO_STAGES;
   hits?: Hit[];
   shielded?: number;
 };
@@ -182,14 +188,21 @@ export function evaluateCriterion(
     };
   }
 
+  const { stages } = criterion;
+  const attacking = criterion.chasing === 'attack';
+  const attackBoost = getStageBoost(
+    attacking ? stages.yourAttack : stages.theirAttack,
+  );
+  const defenseBoost = getStageBoost(
+    attacking ? stages.theirDefense : stages.yourDefense,
+  );
   if (criterion.chasing === 'survive') {
     const moves = getMoves({ pokemon: opponent, shadow: opponentShadow });
     const theirAttack =
       opponentSpread.stats.atk *
       (opponentShadow ? SHADOW_ATTACK : 1) *
-      getStageBoost(criterion.attackStage);
-    const myBoost =
-      (me.shadow ? SHADOW_DEFENSE : 1) * getStageBoost(criterion.defenseStage);
+      attackBoost;
+    const myBoost = (me.shadow ? SHADOW_DEFENSE : 1) * defenseBoost;
     const hits = (criterion.hits ?? [])
       .filter(({ move }) => moves.includes(move))
       .map(({ move, count }) => ({
@@ -226,7 +239,6 @@ export function evaluateCriterion(
     };
   }
 
-  const attacking = criterion.chasing === 'attack';
   const moves = getMoves(
     attacking ? me : { pokemon: opponent, shadow: opponentShadow },
   );
@@ -235,8 +247,6 @@ export function evaluateCriterion(
     ? getMovePower(MOVES[move], me.pokemon.types, opponent.types)
     : getMovePower(MOVES[move], opponent.types, me.pokemon.types);
 
-  const attackBoost = getStageBoost(criterion.attackStage);
-  const defenseBoost = getStageBoost(criterion.defenseStage);
   const theirStat = attacking
     ? opponentSpread.stats.def *
       (opponentShadow ? SHADOW_DEFENSE : 1) *
@@ -365,8 +375,7 @@ function findBreakpoints(
     ivs: ivPreset === RANK_1 ? null : ivs,
     levelCap,
     damage: null,
-    attackStage: 0,
-    defenseStage: 0,
+    stages: NO_STAGES,
   };
   const found = [
     ...myFastMoves.map((move) => ({
