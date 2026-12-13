@@ -25,6 +25,7 @@ export type Settings = {
   allowImpossibleFloors: boolean;
   invertIVDropdown: boolean;
   layout: 'grid' | 'list';
+  mobileLayout: 'grid' | 'list';
 };
 
 export function useSettings() {

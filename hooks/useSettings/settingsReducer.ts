@@ -17,6 +17,7 @@ export enum SettingsActionTypes {
   ImpossibleFloors,
   InvertIVDropdown,
   Layout,
+  MobileLayout,
 }
 type PayloadTypes = {
   [SettingsActionTypes.League]: { key: LeagueKey; value: boolean };
@@ -34,7 +35,8 @@ type PayloadTypes = {
   [SettingsActionTypes.MinimumLevel]: boolean;
   [SettingsActionTypes.ImpossibleFloors]: boolean;
   [SettingsActionTypes.InvertIVDropdown]: boolean;
-  [SettingsActionTypes.Layout]: 'grid' | 'list';
+  [SettingsActionTypes.Layout]: Settings['layout'];
+  [SettingsActionTypes.MobileLayout]: Settings['mobileLayout'];
 };
 type Action = ActionMap<PayloadTypes>[keyof ActionMap<PayloadTypes>];
 export type Dispatch = ReactDispatch<Action>;
@@ -104,6 +106,8 @@ export function settingsReducer(state: Settings, action: Action): Settings {
         invertIVDropdown: action.payload,
       };
     }
+    case SettingsActionTypes.MobileLayout:
+      return { ...state, mobileLayout: action.payload };
     case SettingsActionTypes.Layout: {
       return {
         ...state,

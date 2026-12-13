@@ -22,6 +22,34 @@ const SettingsPage: FC = () => {
       </Head>
 
       <SettingsSection id='leagues' title='Leagues'>
+        <SettingsSectionItem>
+          <SettingsSectionItemToggle
+            label='Grid View on Mobile'
+            description='Show leagues in two columns on smaller screens.'
+            value={settings.mobileLayout === 'grid'}
+            onInput={(grid) =>
+              dispatch({
+                type: SettingsActionTypes.MobileLayout,
+                payload: grid ? 'grid' : 'list',
+              })
+            }
+          />
+        </SettingsSectionItem>
+
+        <SettingsSectionItem>
+          <SettingsSectionItemToggle
+            label='Grid View on Desktop'
+            description='Show leagues in two columns on larger screens.'
+            value={settings.layout === 'grid'}
+            onInput={(grid) =>
+              dispatch({
+                type: SettingsActionTypes.Layout,
+                payload: grid ? 'grid' : 'list',
+              })
+            }
+          />
+        </SettingsSectionItem>
+
         {LEAGUES.sort(
           (a, b) =>
             settings.leagueOrder.indexOf(a.key) -
