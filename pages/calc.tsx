@@ -2473,12 +2473,12 @@ const sameSims = (
   before.me === after.me &&
   sameTargets(before.targets, after.targets);
 
-const SpreadRow = memo<SimCellProps & { rowIndex?: number }>(
-  function SpreadRow({ cp, me, spread, targets, rowIndex }) {
+const SpreadRow = memo<SimCellProps & { rowIndex?: number; striped: boolean }>(
+  function SpreadRow({ cp, me, spread, targets, rowIndex, striped }) {
     return (
       <tr
         aria-rowindex={rowIndex}
-        className='even:bg-gray-50 dark:even:bg-gray-700/30'
+        className={striped ? 'bg-gray-50 dark:bg-gray-700/30' : undefined}
       >
         <td className='py-1 pl-2 pr-4'>{spread.rank}</td>
         <td className='pr-4'>{ivsKey(spread.ivs)}</td>
@@ -2491,6 +2491,7 @@ const SpreadRow = memo<SimCellProps & { rowIndex?: number }>(
   (before, after) =>
     before.spread === after.spread &&
     before.rowIndex === after.rowIndex &&
+    before.striped === after.striped &&
     sameSims(before, after),
 );
 
@@ -2505,6 +2506,7 @@ const OVERSCAN = 16;
 // The table scrolls inside its panel on desktop and with the page on mobile.
 function useSpreadWindow(count: number) {
   const body = useRef<HTMLTableSectionElement>(null);
+  const [focused, setFocused] = useState<number | null>(null);
   const [view, setView] = useState({
     start: 0,
     end: MAX_TABLE_ROWS,
@@ -2517,7 +2519,10 @@ function useSpreadWindow(count: number) {
     if (!rows || !panel || count <= MAX_TABLE_ROWS) return;
 
     const measure = () => {
-      const row = rows.querySelector('tr:not([aria-hidden])');
+      // The first result shares a half-pixel border with the IV check row.
+      const row = rows.querySelector(
+        'tr:not([aria-hidden]) + tr:not([aria-hidden])',
+      );
       if (!row) return;
       const height = row.getBoundingClientRect().height;
       if (!height) return;
@@ -2527,9 +2532,10 @@ function useSpreadWindow(count: number) {
       const last = Math.ceil(
         (Math.min(window.innerHeight, box.bottom) - top) / height,
       );
-      // Keep alternating row colours aligned when a spacer precedes the rows.
-      const offset = Math.min(first - OVERSCAN, count - 2 * OVERSCAN);
-      const start = offset > 0 ? offset - (offset % 2 === 0 ? 1 : 0) : 0;
+      const start = Math.max(
+        0,
+        Math.min(first - OVERSCAN, count - 2 * OVERSCAN),
+      );
       const end = Math.min(
         count,
         Math.max(last + OVERSCAN, start + 2 * OVERSCAN),
@@ -2558,7 +2564,7 @@ function useSpreadWindow(count: number) {
 
   const start = count <= MAX_TABLE_ROWS ? 0 : Math.min(view.start, count - 1);
   const end = count <= MAX_TABLE_ROWS ? count : Math.min(view.end, count);
-  return { body, start, end, height: view.height };
+  return { body, start, end, height: view.height, focused, setFocused };
 }
 
 function RowGap({ height }: { height: number }) {
@@ -2576,20 +2582,45 @@ const SpreadRows = memo<SpreadRowsProps>(
       if (!hidden.length) return spreads;
       return spreads.filter((spread) => !hidden.includes(spread));
     }, [spreads, hidden]);
-    const { body, start, end, height } = useSpreadWindow(visible.length);
+    const { body, start, end, height, focused, setFocused } = useSpreadWindow(
+      firstRowIndex ? visible.length : 0,
+    );
+    const rows: ReactNode[] = [];
+    let next = 0;
+    for (let i = 0; i < visible.length; i++) {
+      // Tab can move faster than scroll events, including when entering from either end.
+      const keepForTab =
+        sims.targets.length > 0 &&
+        (i === 0 ||
+          i === visible.length - 1 ||
+          (focused !== null && Math.abs(i - focused) <= 1));
+      if (firstRowIndex && (i < start || i >= end) && !keepForTab) continue;
+      if (i > next)
+        rows.push(<RowGap key={next} height={(i - next) * height} />);
+      const spread = visible[i];
+      rows.push(
+        <SpreadRow
+          key={ivsKey(spread.ivs)}
+          spread={spread}
+          rowIndex={firstRowIndex && firstRowIndex + i}
+          striped={i % 2 === 1}
+          {...sims}
+        />,
+      );
+      next = i + 1;
+    }
 
     return (
-      <tbody ref={body}>
-        <RowGap height={start * height} />
-        {visible.slice(start, end).map((spread, i) => (
-          <SpreadRow
-            key={ivsKey(spread.ivs)}
-            spread={spread}
-            rowIndex={firstRowIndex && firstRowIndex + start + i}
-            {...sims}
-          />
-        ))}
-        <RowGap height={(visible.length - end) * height} />
+      <tbody
+        ref={body}
+        onFocus={(event) => {
+          const row = event.target.closest('tr');
+          const index = row?.getAttribute('aria-rowindex');
+          if (firstRowIndex && index) setFocused(Number(index) - firstRowIndex);
+        }}
+      >
+        {rows}
+        <RowGap height={(visible.length - next) * height} />
       </tbody>
     );
   },
@@ -2622,6 +2653,7 @@ function useTableRows({
   const [shownInFull, showInFull] = useState<readonly RankedSpread[] | null>(
     null,
   );
+  const [renderAll, setRenderAll] = useState(false);
   const isCapped = matching.length > MAX_TABLE_ROWS && shownInFull !== matching;
   const listed = useMemo(
     () => (isCapped ? matching.slice(0, MAX_TABLE_ROWS) : matching),
@@ -2677,16 +2709,29 @@ function useTableRows({
     isCapped,
     listed,
     hiddenFromList,
-    showAllSpreads: () => showInFull(matching),
+    showAllSpreads: () => {
+      setRenderAll(false);
+      showInFull(matching);
+    },
+    renderAll,
+    setRenderAll,
   };
 }
 
 function SpreadTable(props: SpreadTableProps) {
   const { cp, me, spreads, matching, simTargets, targetCount } = props;
-  const { checks, setCheck, listed, hiddenFromList, isCapped, showAllSpreads } =
-    useTableRows(props);
+  const {
+    checks,
+    setCheck,
+    listed,
+    hiddenFromList,
+    isCapped,
+    showAllSpreads,
+    renderAll,
+    setRenderAll,
+  } = useTableRows(props);
   const resultCount = listed.length - hiddenFromList.length;
-  const windowed = resultCount > MAX_TABLE_ROWS;
+  const windowed = resultCount > MAX_TABLE_ROWS && !renderAll;
   return (
     <>
       <div className='flex items-baseline pb-2 mb-2 border-b border-gray-100 dark:border-gray-700'>
@@ -2700,6 +2745,16 @@ function SpreadTable(props: SpreadTableProps) {
             : `hit all ${targetCount} targets`}
           {isCapped && ` · top ${MAX_TABLE_ROWS} shown`}
         </span>
+        {resultCount > MAX_TABLE_ROWS && (
+          <button
+            type='button'
+            className={`ml-auto text-xs ${SIM_LINK}`}
+            aria-pressed={renderAll}
+            onClick={() => setRenderAll(!renderAll)}
+          >
+            Load all rows for Find and screen readers
+          </button>
+        )}
       </div>
 
       {matching.length === 0 && (
@@ -2714,7 +2769,7 @@ function SpreadTable(props: SpreadTableProps) {
           className='w-full min-w-[44.25rem] text-sm text-left table-fixed tabular-nums whitespace-nowrap'
         >
           <thead>
-            <tr>
+            <tr aria-rowindex={windowed ? 1 : undefined}>
               {TABLE_COLUMNS.map(({ heading, width }) => (
                 <th
                   key={heading}
@@ -2733,6 +2788,7 @@ function SpreadTable(props: SpreadTableProps) {
             {checks.map(({ typed, ivs, spread, reached }, index) => (
               <tr
                 key={index}
+                aria-rowindex={windowed ? index + 2 : undefined}
                 className='border-b border-white bg-blue-50 dark:border-gray-800 dark:bg-blue-900/40'
               >
                 <td className='py-1 pl-2 pr-4'>{spread?.rank ?? '–'}</td>
