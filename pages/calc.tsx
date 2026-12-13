@@ -1536,7 +1536,7 @@ const ExploreDialog: FC<{
               <input
                 type='search'
                 aria-label='Search Pokémon'
-                placeholder='Search Pokémon'
+                placeholder='Search Pokémon...'
                 onChange={(evt) => search(evt.target.value)}
                 className='w-full min-w-0 sm:flex-1 form-input placeholder:text-gray-600 dark:placeholder:text-gray-300 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-800'
               />
