@@ -290,26 +290,49 @@ export type RankedOpponent = {
 };
 export type Meta = { cups: MetaCup[]; opponents: RankedOpponent[] };
 
-export type MetaOpponent = RankedOpponent & {
-  ivPresets: { name: string; ivs: PokemonIVs }[];
-};
+export const TARGET_BATCH = 100;
 
-export const withIVPresets = (
-  opponents: readonly RankedOpponent[],
+export function createTargetSearch(
+  me: Battler,
+  spreads: readonly RankedSpread[],
   maxCP: LeagueCPCap,
-  maxLevel: LevelCapNumber,
-): MetaOpponent[] =>
-  opponents.flatMap((opponent) => {
-    const pokemon = getPokemonByID(opponent.pokemon);
-    return pokemon
-      ? [
-          {
-            ...opponent,
-            ivPresets: getIVPresets(pokemon, opponent.shadow, maxCP, maxLevel),
-          },
-        ]
-      : [];
-  });
+  levelCap: LevelCapNumber,
+  ivPreset = RANK_1,
+) {
+  const cache = new Map<RankedOpponent, ReturnType<typeof findBreakpoints>>();
+  return (opponents: RankedOpponent[], query: string, limit = TARGET_BATCH) => {
+    const matches = query
+      ? opponents.filter(({ pokemon, shadow }) => {
+          const species = getPokemonByID(pokemon);
+          if (!species) return false;
+          const name = shadow ? `Shadow ${species.name}` : species.name;
+          return (
+            name.toLowerCase().includes(query) ||
+            species.aliases?.some((alias) =>
+              alias.toLowerCase().includes(query),
+            )
+          );
+        })
+      : opponents;
+    return {
+      found: matches.slice(0, limit).flatMap((entry) => {
+        const cached = cache.get(entry);
+        if (cached) return cached;
+        const result = findBreakpoints(
+          me,
+          spreads,
+          entry,
+          maxCP,
+          levelCap,
+          ivPreset,
+        );
+        cache.set(entry, result);
+        return result;
+      }),
+      remaining: Math.max(0, matches.length - limit),
+    };
+  };
+}
 
 export type Discovery = {
   criterion: Criterion;
@@ -317,80 +340,68 @@ export type Discovery = {
   steps: DamageOption[];
 };
 
-export function findBreakpoints(
+function findBreakpoints(
   me: Battler,
   spreads: readonly RankedSpread[],
-  meta: readonly MetaOpponent[],
+  { pokemon, shadow, fastMoves }: RankedOpponent,
   maxCP: LeagueCPCap,
   levelCap: LevelCapNumber,
   ivPreset = RANK_1,
 ) {
   const myFastMoves = MOVESETS[me.pokemon.id]?.fastMoves ?? [];
 
-  return meta.flatMap(({ pokemon, shadow, fastMoves, ivPresets }) => {
-    const opponent = getPokemonByID(pokemon);
-    const ivsOf = (name: string) =>
-      ivPresets.find((preset) => preset.name === name)?.ivs;
-    const ivs = ivsOf(ivPreset) ?? ivsOf(RANK_1);
-    if (!opponent || !ivs) return [];
+  const opponent = getPokemonByID(pokemon);
+  if (!opponent) return [];
+  const ivPresets = getIVPresets(opponent, shadow, maxCP, levelCap);
+  const ivsOf = (name: string) =>
+    ivPresets.find((preset) => preset.name === name)?.ivs;
+  const ivs = ivsOf(ivPreset) ?? ivsOf(RANK_1);
+  if (!ivs) return [];
 
-    const target = {
-      enabled: true,
-      opponent: pokemon,
-      shadow,
-      ivs: ivPreset === RANK_1 ? null : ivs,
-      levelCap,
-      damage: null,
-      attackStage: 0,
-      defenseStage: 0,
-    };
-    const found = [
-      ...myFastMoves.map((move) => ({
-        ...target,
-        chasing: 'attack' as const,
-        move,
-      })),
-      ...fastMoves.map((move) => ({
-        ...target,
-        chasing: 'defense' as const,
-        move,
-      })),
-      { ...target, chasing: 'priority' as const, move: '' },
-    ].flatMap((criterion): Discovery[] => {
-      const result = evaluateCriterion(
-        { ...criterion, ivs },
-        me,
-        spreads,
-        maxCP,
-      );
-      if (!result) return [];
-      if (criterion.chasing === 'priority') {
-        const { spreadCount } = result.target;
-        return spreadCount > 0 && spreadCount < spreads.length
-          ? [{ criterion, result, steps: [result.target] }]
-          : [];
-      }
-      if (result.options.length < 2) return [];
+  const target = {
+    enabled: true,
+    opponent: pokemon,
+    shadow,
+    ivs: ivPreset === RANK_1 ? null : ivs,
+    levelCap,
+    damage: null,
+    attackStage: 0,
+    defenseStage: 0,
+  };
+  const found = [
+    ...myFastMoves.map((move) => ({
+      ...target,
+      chasing: 'attack' as const,
+      move,
+    })),
+    ...fastMoves.map((move) => ({
+      ...target,
+      chasing: 'defense' as const,
+      move,
+    })),
+    { ...target, chasing: 'priority' as const, move: '' },
+  ].flatMap((criterion): Discovery[] => {
+    const result = evaluateCriterion({ ...criterion, ivs }, me, spreads, maxCP);
+    if (!result) return [];
+    if (criterion.chasing === 'priority') {
+      const { spreadCount } = result.target;
+      return spreadCount > 0 && spreadCount < spreads.length
+        ? [{ criterion, result, steps: [result.target] }]
+        : [];
+    }
+    if (result.options.length < 2) return [];
 
-      const steps =
-        criterion.chasing === 'attack'
-          ? result.options.slice(1)
-          : result.options.slice(0, -1);
-      return [{ criterion, result, steps }];
-    });
-
-    return found.length > 0
-      ? [
-          {
-            opponent,
-            shadow,
-            ivs,
-            level: found[0].result.opponentSpread.level,
-            found,
-          },
-        ]
-      : [];
+    const steps =
+      criterion.chasing === 'attack'
+        ? result.options.slice(1)
+        : result.options.slice(0, -1);
+    return [{ criterion, result, steps }];
   });
+
+  const level =
+    found[0]?.result.opponentSpread.level ??
+    getMaximizedStats(opponent, ivs, maxCP, levelCap).level;
+  return [{ opponent, shadow, ivs, level, found }];
 }
 
 type SimSide = Battler & {
