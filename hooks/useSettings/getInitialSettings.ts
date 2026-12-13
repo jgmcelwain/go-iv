@@ -24,6 +24,7 @@ const defaultSettings: Settings = {
   allowImpossibleFloors: true,
   invertIVDropdown: false,
   layout: 'grid',
+  mobileLayout: 'list',
 };
 
 export function getInitialSettings(ctx: NextPageContext) {

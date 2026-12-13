@@ -19,7 +19,7 @@ import AppHeader, {
   MegaLinkContext,
   useMegaLinkState,
 } from '../components/AppHeader';
-import AppReleaseBanner from '../components/AppReleaseBanner';
+import type { ReleaseBanner } from '../components/AppReleaseBanner';
 import AppFooter from '../components/AppFooter';
 
 import '../styles/index.css';
@@ -30,12 +30,7 @@ const titleFont = Poppins({ weight: '600', subsets: ['latin'] });
 
 type InitialProps = {
   settings: SettingsType;
-  releaseBanner: {
-    version: number;
-    shown: boolean;
-    content: string;
-    link?: string;
-  };
+  releaseBanner: ReleaseBanner;
   speculativePokemon: PokemonID[];
 };
 
@@ -83,10 +78,8 @@ const App: FC<AppProps & InitialProps> & {
               <meta name='apple-mobile-web-app-capable' content='yes' />
             </Head>
 
-            <AppReleaseBanner {...releaseBanner} />
-
             <MegaLinkContext.Provider value={megaLink}>
-              <AppHeader />
+              <AppHeader releaseBanner={releaseBanner} />
 
               <section className='flex flex-col items-start justify-start flex-auto w-full min-h-screen px-0 mt-2 mx-auto max-w-8xl sm:px-4 md:px-8'>
                 <main className='flex-grow w-full'>

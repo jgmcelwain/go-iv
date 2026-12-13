@@ -24,9 +24,11 @@ const CandidatePage: FC<{ cachedCandidate: CachedCandidate | null }> = ({
       <CandidateBuilder />
 
       <section
-        className={`grid items-start w-full grid-cols-1 gap-4 mb-4 sm:mb-8 sm:gap-8${
-          settings.layout === 'grid' ? ' lg:grid-cols-2' : ''
-        }`}
+        className={`grid items-start w-full mb-4 sm:mb-8 sm:gap-8 ${
+          settings.mobileLayout === 'grid'
+            ? 'grid-cols-2 gap-2'
+            : 'grid-cols-1 gap-4'
+        } ${settings.layout === 'grid' ? 'lg:grid-cols-2' : 'lg:grid-cols-1'}`}
       >
         {LEAGUES.filter((league) => settings.leagues[league.key] === true)
           .sort(

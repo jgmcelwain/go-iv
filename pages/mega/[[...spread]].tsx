@@ -512,7 +512,7 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
   return (
     <>
       <Head>
-        <title>Mega &amp; Primal PvP IVs • GOIV.app</title>
+        <title>Mega and Primal IVs • GOIV.app</title>
       </Head>
 
       <section className='flex flex-wrap items-start justify-start w-full px-4 mb-4 sm:px-0'>

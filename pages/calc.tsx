@@ -92,7 +92,6 @@ const NOT_REACHED = `${STAT_TINT} ${RED}`;
 
 const CARD =
   'bg-white border border-gray-200 rounded-lg shadow-md shadow-gray-100 dark:bg-gray-800 dark:border-transparent dark:shadow-xl dark:shadow-gray-900';
-const PAGE_TITLE = 'text-2xl font-semibold';
 const DIALOG_TITLE = 'text-lg font-title';
 const HEADING = 'font-title';
 const ITEM_TITLE = 'text-sm font-title';
@@ -2614,10 +2613,6 @@ const SpreadCalcPage: FC = () => {
       </Head>
 
       <div className='w-full px-4 pb-8 space-y-6 sm:px-0'>
-        <div>
-          <h1 className={`pt-2 ${PAGE_TITLE}`}>Spread Calc</h1>
-        </div>
-
         <section className='grid items-start grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4'>
           <div>
             <SpeciesDropdown

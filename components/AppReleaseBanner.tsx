@@ -1,71 +1,67 @@
-import React, { FC, useCallback, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
+import { SparklesIcon, XIcon } from '@heroicons/react/solid';
+import { setCookie } from 'nookies';
 import { RELEASE_BANNER_VERSION_HIDDEN_COOKIE } from '../data/constants';
 
-import { XIcon } from '@heroicons/react/solid';
-import { setCookie } from 'nookies';
-
-function useDismissBanner(version: number) {
-  const [dismissed, setDismissed] = useState(false);
-
-  const dismiss = useCallback(() => {
-    setDismissed(true);
-
-    setCookie(
-      {},
-      RELEASE_BANNER_VERSION_HIDDEN_COOKIE,
-      JSON.stringify(version),
-      {
-        path: '/',
-        maxAge: 30 * 24 * 60 * 60,
-      },
-    );
-  }, [version]);
-
-  return [dismissed, dismiss] as const;
-}
-
-const AppReleaseBanner: FC<{
+export type ReleaseBanner = {
   content: string;
   version: number;
   shown: boolean;
   link?: string;
-}> = ({ content, version, shown, link }) => {
-  const [dismissed, dismiss] = useDismissBanner(version);
-
-  if (dismissed || shown === false) return null;
-
-  return (
-    <div className='z-20 relative bg-emerald-600'>
-      <div className='mx-auto max-w-8xl py-3 px-4 md:px-8'>
-        <div className='pr-16 sm:px-16 sm:text-center'>
-          <p className='font-medium text-white text-xs'>
-            <span className='font-bold'>New!</span>{' '}
-            {link ? (
-              <Link
-                href={link}
-                className='underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-white'
-              >
-                {content}
-              </Link>
-            ) : (
-              content
-            )}
-          </p>
-        </div>
-        <div className='absolute inset-y-0 right-0 flex items-center pr-4 md:pr-8'>
-          <button
-            onClick={dismiss}
-            type='button'
-            className='flex rounded-md p-1 hover:bg-emerald-500 transition-colors focus:outline-none focus:ring-2 focus:ring-white'
-          >
-            <span className='sr-only'>Dismiss</span>
-            <XIcon className='h-4 w-4 text-white' aria-hidden />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 };
 
-export default AppReleaseBanner;
+export function useReleaseBanner({ shown, version, content }: ReleaseBanner) {
+  const [dismissedVersion, setDismissedVersion] = useState<number>();
+  const unread = shown && !!content.trim() && dismissedVersion !== version;
+
+  function dismiss() {
+    setDismissedVersion(version);
+    setCookie({}, RELEASE_BANNER_VERSION_HIDDEN_COOKIE, String(version), {
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60,
+    });
+  }
+
+  return { unread, dismiss };
+}
+
+export default function AppReleaseBanner({
+  content,
+  link,
+  onDismiss,
+  onFollow,
+}: Pick<ReleaseBanner, 'content' | 'link'> & {
+  onDismiss: () => void;
+  onFollow: () => void;
+}) {
+  return (
+    <aside className='relative mb-2 rounded-lg bg-gray-50 dark:bg-gray-900/50 py-3 pl-3 pr-11'>
+      <h2 className='flex items-center gap-3 text-sm font-semibold text-blue-700 dark:text-blue-300'>
+        <SparklesIcon className='h-5 w-5' aria-hidden />
+        What’s new
+      </h2>
+      <p className='mt-1 ml-8 text-sm leading-5 text-gray-700 dark:text-gray-200'>
+        {link ? (
+          <Link
+            href={link}
+            onClick={onFollow}
+            className='rounded hover:text-blue-700 dark:hover:text-blue-300 focus-visible-ring dark:ring-offset-gray-900'
+          >
+            {content}
+          </Link>
+        ) : (
+          content
+        )}
+      </p>
+      <button
+        type='button'
+        onClick={onDismiss}
+        aria-label='Dismiss release note'
+        className='absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white focus-visible-ring dark:ring-offset-gray-900'
+      >
+        <XIcon className='h-4 w-4' aria-hidden />
+      </button>
+    </aside>
+  );
+}
