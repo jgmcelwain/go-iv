@@ -124,7 +124,7 @@ function Navigation({ releaseBanner }: HeaderProps) {
                 }}
               />
             )}
-            <nav aria-label='Main'>
+            <nav aria-label='Main' className='space-y-0.5'>
               {pages.map((page) => {
                 const active = page.route === pathname;
                 const href =
