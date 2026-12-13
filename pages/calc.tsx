@@ -47,7 +47,8 @@ import {
   evaluateCriterion,
   Meta,
   OPEN_CUP,
-  findBreakpoints,
+  createTargetSearch,
+  TARGET_BATCH,
   DEFAULT_LEVEL_CAP,
   IV_PRESET_NAMES,
   RANK_1,
@@ -55,7 +56,6 @@ import {
   getMoves,
   isFastMove,
   getIVPresets,
-  withIVPresets,
   getPvpokeBattleLink,
   getPvpokeCustomGroup,
   getSpreads,
@@ -1248,8 +1248,7 @@ function rememberLast<Args extends unknown[], Result>(
   };
 }
 
-const getOpponents = rememberLast(withIVPresets);
-const getDiscoveries = rememberLast(findBreakpoints);
+const getTargetSearch = rememberLast(createTargetSearch);
 
 function warmSuggestions(
   me: Battler,
@@ -1258,8 +1257,8 @@ function warmSuggestions(
 ) {
   void loadMeta(cp, recallCup()).then((meta) => {
     if (!meta) return;
-    const opponents = getOpponents(meta.opponents, cp, DEFAULT_LEVEL_CAP);
-    getDiscoveries(me, spreads, opponents, cp, DEFAULT_LEVEL_CAP, RANK_1);
+    const search = getTargetSearch(me, spreads, cp, DEFAULT_LEVEL_CAP, RANK_1);
+    search(meta.opponents, '');
   });
 }
 
@@ -1289,18 +1288,33 @@ function useDiscoveries(
   ivPreset: string,
 ) {
   const meta = useMeta(cp, cup);
-  const opponents = useMemo(
-    () => meta && getOpponents(meta.opponents, cp, theirLevelCap),
-    [meta, cp, theirLevelCap],
+  const [query, setQuery] = useState('');
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const search = (text: string) => {
+    window.clearTimeout(timer.current);
+    const next = text.trim().toLowerCase();
+    if (!next) return setQuery('');
+    timer.current = window.setTimeout(() => setQuery(next), 150);
+  };
+  const [limit, setLimit] = useState(TARGET_BATCH);
+  const find = useMemo(
+    () => getTargetSearch(me, spreads, cp, theirLevelCap, ivPreset),
+    [me, spreads, cp, theirLevelCap, ivPreset],
   );
-  const found = useMemo(
-    () =>
-      opponents &&
-      getDiscoveries(me, spreads, opponents, cp, theirLevelCap, ivPreset),
-    [me, spreads, opponents, cp, theirLevelCap, ivPreset],
+  const batch = useMemo(
+    () => meta && find(meta.opponents, query, limit),
+    [meta, find, query, limit],
   );
 
-  return { found, cups: meta?.cups ?? [OPEN_CUP] };
+  return {
+    found: batch && batch.found,
+    cups: meta?.cups ?? [OPEN_CUP],
+    search,
+    query,
+    remaining: batch?.remaining ?? 0,
+    showMore: () => setLimit((count) => count + TARGET_BATCH),
+  };
 }
 
 const FIND_FILTERS: { key: 'all' | Chasing; name: string }[] = [
@@ -1346,7 +1360,7 @@ const ExploreDialog: FC<{
   const doneButton = useDoneButton();
   const [ivPreset, pickIVPreset] = usePickedIVPreset();
   const [theirLevelCap, pickLevelCap] = usePickedLevelCap();
-  const { found, cups } = useDiscoveries(
+  const { found, cups, search, query, remaining, showMore } = useDiscoveries(
     me,
     spreads,
     cp,
@@ -1374,7 +1388,7 @@ const ExploreDialog: FC<{
             criterion.move === fastMove),
       ),
     }))
-    .filter(({ found }) => found.length > 0);
+    .filter(({ found }) => query || found.length > 0);
 
   return (
     <Sheet
@@ -1451,6 +1465,14 @@ const ExploreDialog: FC<{
               )}
             </div>
 
+            <input
+              type='search'
+              aria-label='Search Pokémon'
+              placeholder='Search Pokémon'
+              onChange={(evt) => search(evt.target.value)}
+              className='block w-full mt-3 rounded form-input focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+            />
+
             <div className='flex mt-3 gap-2'>
               {FIND_FILTERS.map(({ key, name }) => (
                 <button
@@ -1479,11 +1501,16 @@ const ExploreDialog: FC<{
                 ? 'Loading PvPoke’s rankings…'
                 : found === null
                 ? 'Couldn’t load PvPoke’s rankings. Try again in a bit.'
-                : 'No spread changes fast move damage against these Pokémon.'}
+                : query
+                ? 'No matching Pokémon in these rankings.'
+                : 'No thresholds for these Pokémon with the current filters.'}
             </p>
           )}
 
-          <ul className='flex-grow px-4 overflow-y-auto empty:hidden scroll-fade divide-y divide-gray-100 dark:divide-gray-700'>
+          <ul
+            key={query}
+            className='flex-grow px-4 overflow-y-auto empty:hidden scroll-fade divide-y divide-gray-100 dark:divide-gray-700'
+          >
             {discoveries.map(({ opponent, shadow, ivs, level, found }) => (
               <li
                 key={`${opponent.id}${shadow ? ' shadow' : ''}`}
@@ -1500,6 +1527,11 @@ const ExploreDialog: FC<{
                   </span>
                 </div>
 
+                {found.length === 0 && (
+                  <p className={`mt-1 ${FIELD_LABEL}`}>
+                    No thresholds to show with the current filters.
+                  </p>
+                )}
                 {found.flatMap(({ criterion, result, steps }) =>
                   steps.map((step) => {
                     const target = { ...criterion, damage: step.damage };
@@ -1575,6 +1607,17 @@ const ExploreDialog: FC<{
                 )}
               </li>
             ))}
+            {remaining > 0 && (
+              <li className='py-3'>
+                <button
+                  type='button'
+                  onClick={showMore}
+                  className='w-full py-2 text-sm font-semibold text-blue-600 rounded dark:text-blue-300 focus-visible-ring'
+                >
+                  Show {Math.min(remaining, TARGET_BATCH)} more
+                </button>
+              </li>
+            )}
           </ul>
 
           <div className='flex justify-end p-4 pt-3 border-t border-gray-100 dark:border-gray-700'>

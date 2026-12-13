@@ -1,7 +1,12 @@
 import { deepStrictEqual, strictEqual } from 'assert';
 
 import { getPokemonByID } from '../data/pokedex';
-import { evaluateCriterion, getSpreads } from './spreadCalc';
+import {
+  evaluateCriterion,
+  createTargetSearch,
+  getSpreads,
+  TARGET_BATCH,
+} from './spreadCalc';
 import { packLinkState, unpackLinkState } from './linkState';
 import { MOVES } from '../data/moves';
 import {
@@ -55,6 +60,35 @@ const pyukumukuSpecies = getPokemonByID('pyukumuku');
 if (!pyukumukuSpecies) throw new Error('No Pyukumuku');
 const pyukumuku = { pokemon: pyukumukuSpecies, shadow: false };
 const pyukumukuSpreads = getSpreads(pyukumuku.pokemon, 1500, 50);
+const ranking = [
+  ...Array.from({ length: TARGET_BATCH }, () => ({
+    pokemon: 'pyukumuku',
+    shadow: false,
+    fastMoves: [],
+  })),
+  { pokemon: 'corsola_galarian', shadow: false, fastMoves: ['ASTONISH'] },
+];
+const search = createTargetSearch(
+  pyukumuku,
+  pyukumukuSpreads.slice(0, 1),
+  1500,
+  50,
+);
+const first = search(ranking, '');
+strictEqual(first.found.length, 100);
+strictEqual(first.remaining, 1);
+const expanded = search(ranking, '', TARGET_BATCH * 2);
+strictEqual(expanded.found[100].opponent.id, 'corsola_galarian');
+strictEqual(expanded.remaining, 0);
+
+const matches = search(ranking, 'corsola');
+strictEqual(matches.remaining, 0);
+strictEqual(matches.found[0], expanded.found[100]);
+deepStrictEqual(
+  matches.found.map(({ opponent, found }) => [opponent.id, found.length]),
+  [['corsola_galarian', 0]],
+);
+
 const survive = evaluateCriterion(
   {
     enabled: true,

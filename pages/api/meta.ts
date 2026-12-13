@@ -8,7 +8,6 @@ import { Meta, MetaCup, OPEN_CUP, RankedOpponent } from '../../lib/spreadCalc';
 const PVPOKE =
   process.env.PVPOKE_DATA ??
   'https://raw.githubusercontent.com/pvpoke/pvpoke/master/src/data';
-const META_SIZE = 100;
 
 const OURS = new Map(
   Object.entries(MOVESETS).flatMap(([id, { pvpokeId, otherPvpokeIds = [] }]) =>
@@ -74,8 +73,6 @@ export default async function handler(
     const listed = opponents.get(key);
     if (listed) {
       if (!listed.fastMoves.includes(fastMove)) listed.fastMoves.push(fastMove);
-    } else if (opponents.size === META_SIZE) {
-      break;
     } else {
       opponents.set(key, {
         pokemon: pokemon.id,
