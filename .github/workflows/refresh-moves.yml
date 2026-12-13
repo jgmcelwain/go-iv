@@ -1,0 +1,60 @@
+name: Refresh moves
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: refresh-moves
+
+jobs:
+  refresh:
+    name: Refresh moves from PvPoke
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: chore/refresh-moves
+      TITLE: 'chore: refresh moves from PvPoke'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: pnpm install --frozen-lockfile
+
+      - name: Regenerate moves
+        id: moves
+        run: |
+          bun run generate:moves
+          if git diff --quiet -- data/moves.ts; then
+            echo 'Moves are up to date.'
+          elif git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- data/moves.ts; then
+            echo 'The open pull request already has these moves.'
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the new moves
+        if: steps.moves.outputs.changed
+        run: |
+          bun run check:damage
+          pnpm exec tsc --noEmit
+
+      - name: Open or update the pull request
+        if: steps.moves.outputs.changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$BRANCH"
+          git commit -m "$TITLE" -- data/moves.ts
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body 'PvPoke changed moves, movesets or default IVs. This was written by `bun run generate:moves` in the Refresh moves workflow.'
+          fi

@@ -19,3 +19,60 @@ body {
 .form-input {
   @apply bg-white border border-gray-200 dark:border-gray-700 dark:bg-gray-800;
 }
+
+.fields-inset .form-select,
+.fields-inset .form-input {
+  @apply bg-gray-50 dark:bg-gray-900/50;
+}
+
+@property --scroll-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer utilities {
+  .scroll-fade {
+    --scroll-fade-bottom: 2.5rem;
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--scroll-fade-top),
+      black calc(100% - var(--scroll-fade-bottom)),
+      transparent
+    );
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .scroll-fade {
+      --scroll-fade-bottom: 0px;
+      animation: scroll-fade-top linear both, scroll-fade-bottom linear both;
+      animation-timeline: scroll(self y), scroll(self y);
+      animation-range: 0 6rem, calc(100% - 6rem) 100%;
+    }
+  }
+}
+
+@keyframes scroll-fade-top {
+  from {
+    --scroll-fade-top: 0px;
+  }
+  to {
+    --scroll-fade-top: var(--scroll-fade-top-size, 2.5rem);
+  }
+}
+
+@keyframes scroll-fade-bottom {
+  from {
+    --scroll-fade-bottom: 2.5rem;
+  }
+  to {
+    --scroll-fade-bottom: 0px;
+  }
+}

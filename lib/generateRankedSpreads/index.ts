@@ -60,37 +60,60 @@ const compareToMax = (value: number, max: number): ComparableToMax => ({
   percentOfMax: value / max,
 });
 
-function getScoredSpreads({
+type SpreadOptions = Omit<RankingOptions, 'rankingMetric'>;
+
+function getMaximizedSpreads({
   pokemon,
   floor,
   maxCP,
   maxLevel,
   minLevel,
-  rankingMetric,
-}: RankingOptions) {
-  const spreads: ScoredSpread[] = [];
+}: SpreadOptions) {
+  const spreads: SpreadWithMaximizedStats[] = [];
 
   for (const ivs of getIVSpreads(floor)) {
     const spread = getMaximizedStats(pokemon, ivs, maxCP, maxLevel);
-    if (spread.level < minLevel) continue;
-
-    spreads.push({
-      ...spread,
-      score:
-        rankingMetric === 'product' || rankingMetric === 'bulkProduct'
-          ? spread[rankingMetric]
-          : spread.stats[rankingMetric],
-      // spreads with equal scores share a rank, so the tiebreak only decides
-      // the order they are listed in
-      tiebreak: rankingMetric === 'product' ? spread.cp : spread.product,
-    });
+    if (spread.level >= minLevel) spreads.push(spread);
   }
 
   return spreads;
 }
 
+const toScoredSpread = (
+  spread: SpreadWithMaximizedStats,
+  rankingMetric: RankableMetric,
+): ScoredSpread => ({
+  ...spread,
+  score:
+    rankingMetric === 'product' || rankingMetric === 'bulkProduct'
+      ? spread[rankingMetric]
+      : spread.stats[rankingMetric],
+  // spreads with equal scores share a rank, so the tiebreak only decides
+  // the order they are listed in
+  tiebreak: rankingMetric === 'product' ? spread.cp : spread.product,
+});
+
+const getScoredSpreads = (options: RankingOptions) =>
+  getMaximizedSpreads(options).map((spread) =>
+    toScoredSpread(spread, options.rankingMetric),
+  );
+
 const compareSpreads = (a: ScoredSpread, b: ScoredSpread) =>
   b.score - a.score || b.tiebreak - a.tiebreak;
+
+export function getTopSpreads(
+  options: SpreadOptions,
+  rankingMetrics: RankableMetric[],
+) {
+  const spreads = getMaximizedSpreads(options);
+  return rankingMetrics.map((rankingMetric) =>
+    spreads
+      .map((spread) => toScoredSpread(spread, rankingMetric))
+      .reduce((top, spread) =>
+        compareSpreads(spread, top) < 0 ? spread : top,
+      ),
+  );
+}
 
 const toRankedSpread = (
   spread: ScoredSpread,

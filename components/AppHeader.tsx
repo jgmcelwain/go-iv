@@ -13,6 +13,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowSmLeftIcon,
+  CalculatorIcon,
   CogIcon,
   MoonIcon,
   SunIcon,
@@ -68,6 +69,7 @@ const AppHeader: FC = () => {
   const mounted = useIsMounted();
   const { megaPath } = useMegaLink();
   const onMegaPage = router.pathname.startsWith('/mega');
+  const onCalcPage = router.pathname === '/calc';
 
   return (
     <header className='relative w-full z-20 overflow-hidden dark:bg-gray-800 bg-white border-b border-gray-100 dark:border-gray-700'>
@@ -91,7 +93,7 @@ const AppHeader: FC = () => {
           </a>
         </div>
 
-        {onMegaPage ? (
+        {onMegaPage || onCalcPage ? (
           <Link
             href='/'
             className='rounded-full focus-visible-ring ring-offset-gray-100 dark:ring-offset-gray-800 p-1'
@@ -127,29 +129,19 @@ const AppHeader: FC = () => {
           </button>
         )}
 
-        {mounted ? (
-          <button
-            onClick={() => {
-              setTheme(theme === 'dark' ? 'light' : 'dark');
-            }}
+        {!onCalcPage && (
+          <Link
+            href='/calc'
+            title='Spread Calc'
             className='rounded-full focus-visible-ring ring-offset-gray-100 dark:ring-offset-gray-800 p-1'
           >
-            {theme === 'dark' ? (
-              <>
-                <MoonIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
-                <span className='sr-only'>Switch to Light Mode</span>
-              </>
-            ) : (
-              <>
-                <SunIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
-                <span className='sr-only'>Switch to Dark Mode</span>
-              </>
-            )}
-          </button>
-        ) : (
-          <div aria-hidden className='p-1'>
-            <MoonIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
-          </div>
+            <CalculatorIcon
+              className='w-5 h-5 text-gray-500 dark:text-gray-300'
+              aria-hidden
+            />
+
+            <span className='sr-only'>Spread Calc</span>
+          </Link>
         )}
 
         {!onMegaPage && (
@@ -183,6 +175,31 @@ const AppHeader: FC = () => {
                 : 'Mega & Primal PvP IVs'}
             </span>
           </Link>
+        )}
+
+        {mounted ? (
+          <button
+            onClick={() => {
+              setTheme(theme === 'dark' ? 'light' : 'dark');
+            }}
+            className='rounded-full focus-visible-ring ring-offset-gray-100 dark:ring-offset-gray-800 p-1'
+          >
+            {theme === 'dark' ? (
+              <>
+                <MoonIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
+                <span className='sr-only'>Switch to Light Mode</span>
+              </>
+            ) : (
+              <>
+                <SunIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
+                <span className='sr-only'>Switch to Dark Mode</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <div aria-hidden className='p-1'>
+            <MoonIcon className='w-5 h-5 text-gray-500 dark:text-gray-300' />
+          </div>
         )}
 
         {router.pathname === '/settings' ? (
