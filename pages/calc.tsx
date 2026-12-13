@@ -1354,7 +1354,7 @@ function usePickedFastMove(fastMoves: readonly string[], recommended = '') {
 
 const SEGMENTS = 'target-segments flex gap-0.5 p-[3px]';
 const segmentStyle = (checked: boolean) =>
-  `flex items-center justify-center flex-auto px-1 font-semibold rounded cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ring-blue-700 dark:ring-blue-300 dark:ring-offset-gray-900 sm:px-3 ${
+  `flex items-center justify-center flex-auto min-h-[32px] px-1 text-xs min-[360px]:text-[13px] font-semibold rounded cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ring-blue-700 dark:ring-blue-300 dark:ring-offset-gray-900 sm:px-3 ${
     checked
       ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
       : 'text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-gray-800'
@@ -1523,11 +1523,7 @@ const ExploreDialog: FC<{
                   <RadioGroup.Option
                     key={key}
                     value={key}
-                    className={({ checked }) =>
-                      `${segmentStyle(
-                        checked,
-                      )} min-h-[36px] text-xs min-[360px]:text-sm`
-                    }
+                    className={({ checked }) => segmentStyle(checked)}
                   >
                     {name}
                   </RadioGroup.Option>
@@ -1538,7 +1534,7 @@ const ExploreDialog: FC<{
                 aria-label='Search Pokémon'
                 placeholder='Search Pokémon...'
                 onChange={(evt) => search(evt.target.value)}
-                className='w-full min-w-0 sm:flex-1 form-input placeholder:text-gray-600 dark:placeholder:text-gray-300 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-800'
+                className='w-full min-w-0 !min-h-[40px] py-1.5 sm:flex-1 form-input placeholder:text-gray-600 dark:placeholder:text-gray-300 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-800'
               />
             </div>
           </div>
@@ -2310,9 +2306,7 @@ const OpponentForm: FC<{
                     onClick={() =>
                       onChangeAll(() => ({ ivs: preset.ivs, damage: null }))
                     }
-                    className={`${segmentStyle(
-                      active,
-                    )} min-h-[32px] text-xs min-[360px]:text-[13px]`}
+                    className={segmentStyle(active)}
                   >
                     {preset.name}
                   </button>
