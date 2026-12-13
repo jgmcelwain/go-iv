@@ -256,7 +256,7 @@ const STAGE_STATS = [
 ] as const;
 
 const CHIP =
-  'flex items-center py-1 text-sm font-semibold transition-colors border rounded hover:text-blue-500 dark:hover:text-blue-300 focus-visible-ring';
+  'flex items-center py-1 text-sm font-semibold transition-colors border rounded-lg hover:text-blue-500 dark:hover:text-blue-300 focus-visible-ring';
 const CHIP_OFF =
   'bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700';
 const CHIP_ON =
