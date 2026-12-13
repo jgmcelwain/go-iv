@@ -1,4 +1,19 @@
 
+## [3.13.0](https://github.com/jgmcelwain/go-iv/compare/v3.12.0...v3.13.0) (2026-12-13)
+
+
+### Features
+
+* add Spread Calc page ([#56](https://github.com/jgmcelwain/go-iv/issues/56)) ([ef9dc1e](https://github.com/jgmcelwain/go-iv/commit/ef9dc1e5403baffcdae145d31574274bcecd7817))
+* simplify navigation and move layout controls to settings ([#57](https://github.com/jgmcelwain/go-iv/issues/57)) ([44c5587](https://github.com/jgmcelwain/go-iv/commit/44c55873351731e12a33932229c633ec384c6acc))
+
+
+### Bug Fixes
+
+* correct Mega Alakazam's defence, Primal Groudon's type order and Mega Golurk's id ([#54](https://github.com/jgmcelwain/go-iv/issues/54)) ([d5b4b3b](https://github.com/jgmcelwain/go-iv/commit/d5b4b3b46ea2c7365d86c19ff61580c7040c4633))
+* correct Mega Starmie's attack to 276 to match pvpoke ([#53](https://github.com/jgmcelwain/go-iv/issues/53)) ([d599d22](https://github.com/jgmcelwain/go-iv/commit/d599d22af835f4874277a0f33db79006e81a3a4c))
+* match GO stats for newer legendaries, Paradox Pokémon and Palafin, and correct dex numbers ([#55](https://github.com/jgmcelwain/go-iv/issues/55)) ([c8ed3d4](https://github.com/jgmcelwain/go-iv/commit/c8ed3d40045ff3a5947645d09e0e70fe78dab8f7))
+
 ## [3.12.0](https://github.com/jgmcelwain/go-iv/compare/v3.11.0...v3.12.0) (2026-11-23)
 
 
