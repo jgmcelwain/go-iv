@@ -107,22 +107,22 @@ const CHASING: { key: Chasing; name: string; hint: string }[] = [
   {
     key: 'attack',
     name: 'Attack',
-    hint: 'Find a breakpoint to deal more damage.',
+    hint: 'Deal more damage',
   },
   {
     key: 'defense',
     name: 'Defense',
-    hint: 'Find a bulkpoint to take less damage.',
+    hint: 'Take less damage',
   },
   {
     key: 'priority',
     name: 'CAP',
-    hint: 'Win charged attack priority when both Pokémon use a charged move at once.',
+    hint: 'Win attack ties',
   },
   {
     key: 'survive',
     name: 'Survive',
-    hint: 'Keep enough HP to survive a sequence of attacks.',
+    hint: 'Keep at least 1 HP',
   },
 ];
 
@@ -307,36 +307,44 @@ const FoldButton: FC<{
 );
 
 const STAGE_STEP =
-  'p-1 border border-gray-200 rounded dark:border-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
+  'flex items-center justify-center flex-1 h-8 rounded hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
 
 const StageStepper: FC<{
-  name: string;
+  pokemon: string;
+  stat: string;
   stage: number;
   onChange: (stage: number) => void;
-}> = ({ name, stage, onChange }) => (
-  <div role='group' aria-label={name} className='flex items-center gap-1.5'>
-    <span className={`mr-auto min-w-0 truncate ${FIELD_LABEL}`}>{name}</span>
-    <button
-      type='button'
-      disabled={!STAGES.includes(stage - 1)}
-      onClick={() => onChange(stage - 1)}
-      className={STAGE_STEP}
-    >
-      <span className='sr-only'>Lower</span>
-      <MinusIcon className='w-4 h-4' aria-hidden />
-    </button>
-    <span className='w-6 text-sm font-semibold text-center tabular-nums'>
-      {formatStage(stage)}
-    </span>
-    <button
-      type='button'
-      disabled={!STAGES.includes(stage + 1)}
-      onClick={() => onChange(stage + 1)}
-      className={STAGE_STEP}
-    >
-      <span className='sr-only'>Raise</span>
-      <PlusIcon className='w-4 h-4' aria-hidden />
-    </button>
+}> = ({ pokemon, stat, stage, onChange }) => (
+  <div role='group' aria-label={`${pokemon}’s ${stat}`}>
+    <div className={`flex gap-1 ${TARGET_LABEL}`}>
+      <span className='truncate' title={pokemon}>
+        {pokemon}
+      </span>
+      <span className='font-semibold capitalize'>{stat}</span>
+    </div>
+    <div className={`${SEGMENTS} mt-1 items-center`}>
+      <button
+        type='button'
+        aria-label={`Lower ${pokemon}’s ${stat}`}
+        disabled={!STAGES.includes(stage - 1)}
+        onClick={() => onChange(stage - 1)}
+        className={STAGE_STEP}
+      >
+        <MinusIcon className='w-4 h-4' aria-hidden />
+      </button>
+      <output className='w-7 text-sm font-semibold text-center tabular-nums'>
+        {formatStage(stage)}
+      </output>
+      <button
+        type='button'
+        aria-label={`Raise ${pokemon}’s ${stat}`}
+        disabled={!STAGES.includes(stage + 1)}
+        onClick={() => onChange(stage + 1)}
+        className={STAGE_STEP}
+      >
+        <PlusIcon className='w-4 h-4' aria-hidden />
+      </button>
+    </div>
   </div>
 );
 
@@ -1810,8 +1818,6 @@ const CopyCustomGroup: FC<{ group: string }> = ({ group }) => {
   );
 };
 
-const useFold = (startsOpen: boolean) => useState(startsOpen);
-
 function useDoneButton() {
   return useRef<HTMLButtonElement>(null);
 }
@@ -1937,7 +1943,7 @@ const RequirementSummary: FC<{
     aria-expanded={open}
     onClick={onToggle}
     className={`flex items-center w-full px-3 py-2 text-left border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-      open ? 'border-b rounded-t-lg' : 'border rounded-lg'
+      open ? 'rounded-t-lg' : 'border rounded-lg'
     }`}
   >
     <span className='flex-grow min-w-0'>
@@ -1965,9 +1971,6 @@ const RequirementEditor: FC<{
   onFold: () => void;
   onRemove?: () => void;
 }> = ({ criterion, result, total, me, onChange, onFold, onRemove }) => {
-  const [showsStages, showStages] = useFold(
-    criterion.attackStage !== 0 || criterion.defenseStage !== 0,
-  );
   const { opponent, opponentShadow, target } = result;
   const attacking = criterion.chasing === 'attack';
   const options = result.options.some(
@@ -1985,7 +1988,7 @@ const RequirementEditor: FC<{
         open
         onToggle={onFold}
       />
-      <div className='p-3 space-y-3'>
+      <div className='px-3 pt-1 pb-3 space-y-3'>
         <RadioGroup
           value={criterion.chasing}
           onChange={(chasing: Chasing) =>
@@ -2010,20 +2013,22 @@ const RequirementEditor: FC<{
           <RadioGroup.Label className='sr-only'>
             Requirement type
           </RadioGroup.Label>
-          <div className={SEGMENTS}>
-            {CHASING.map(({ key, name }) => (
+          <div className='target-segments grid grid-cols-2 gap-0.5 p-[3px]'>
+            {CHASING.map(({ key, name, hint }) => (
               <RadioGroup.Option
                 key={key}
                 value={key}
                 className={({ checked }) => segmentStyle(checked)}
               >
-                {name}
+                <div className='h-full w-full py-1.5 min-[360px]:px-1 sm:px-0'>
+                  <RadioGroup.Label as='span'>{name}</RadioGroup.Label>
+                  <RadioGroup.Description className='text-xs font-normal opacity-90'>
+                    {hint}
+                  </RadioGroup.Description>
+                </div>
               </RadioGroup.Option>
             ))}
           </div>
-          <RadioGroup.Description className={`mt-1.5 ${TARGET_LABEL}`}>
-            {CHASING.find(({ key }) => key === criterion.chasing)?.hint}
-          </RadioGroup.Description>
         </RadioGroup>
 
         {criterion.chasing === 'survive' ? (
@@ -2064,33 +2069,18 @@ const RequirementEditor: FC<{
         )}
 
         {result.moves.length > 0 && (
-          <div>
-            <FoldButton
-              open={showsStages}
-              onToggle={showStages}
-              className='ring-offset-white dark:ring-offset-gray-800'
-            >
-              Stat changes
-            </FoldButton>
-
-            {showsStages && (
-              <div className='mt-2 space-y-2'>
-                {STAGE_STATS.map(({ key, name, isAttackers }) => (
-                  <StageStepper
-                    key={key}
-                    name={`${
-                      attacking === isAttackers
-                        ? me.pokemon.name
-                        : opponent.name
-                    }'s ${name}`}
-                    stage={criterion[key]}
-                    onChange={(stage) =>
-                      onChange({ [key]: stage, damage: null })
-                    }
-                  />
-                ))}
-              </div>
-            )}
+          <div className='grid grid-cols-2 gap-2'>
+            {STAGE_STATS.map(({ key, name, isAttackers }) => (
+              <StageStepper
+                key={key}
+                pokemon={
+                  attacking === isAttackers ? me.pokemon.name : opponent.name
+                }
+                stat={name}
+                stage={criterion[key]}
+                onChange={(stage) => onChange({ [key]: stage, damage: null })}
+              />
+            ))}
           </div>
         )}
 
