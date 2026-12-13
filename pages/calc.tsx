@@ -12,7 +12,13 @@ import React, {
 } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { Dialog, Menu, Portal, Transition } from '@headlessui/react';
+import {
+  Dialog,
+  Menu,
+  Portal,
+  RadioGroup,
+  Transition,
+} from '@headlessui/react';
 import {
   CheckIcon,
   DotsVerticalIcon,
@@ -284,7 +290,7 @@ const FoldButton: FC<{
     type='button'
     aria-expanded={open}
     onClick={() => onToggle(!open)}
-    className={`pl-2 pr-1 ${CHIP} ${CHIP_OFF} ${
+    className={`target-fold pl-2 pr-1 ${CHIP} ${CHIP_OFF} ${
       open
         ? 'text-blue-500 dark:text-blue-300'
         : 'text-gray-500 dark:text-gray-400'
@@ -1177,7 +1183,7 @@ const DialogButtons: FC<{
       <button
         type='button'
         onClick={onRemove}
-        className='px-3 py-2 text-sm font-semibold text-red-600 rounded dark:text-red-300 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+        className='px-3 py-2 text-sm font-semibold text-red-600 rounded-lg hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
       >
         Remove
       </button>
@@ -1185,7 +1191,7 @@ const DialogButtons: FC<{
     <button
       type='button'
       onClick={onClose}
-      className='px-3 py-2 ml-auto text-sm font-semibold rounded focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+      className='px-3 py-2 ml-auto text-sm font-semibold rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
     >
       Cancel
     </button>
@@ -1194,7 +1200,7 @@ const DialogButtons: FC<{
       type='button'
       disabled={!canSave}
       onClick={onSave}
-      className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded disabled:opacity-50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+      className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
     >
       Save
     </button>
@@ -1324,6 +1330,7 @@ const FIND_FILTERS: { key: 'all' | Chasing; name: string }[] = [
   { key: 'priority', name: 'CAP' },
 ];
 
+const useTargetSettings = () => useState(false);
 const useShownFinds = () => useState(FIND_FILTERS[0].key);
 function usePickedCup() {
   const [cup, setCup] = useState(recallCup);
@@ -1345,6 +1352,18 @@ function usePickedFastMove(fastMoves: readonly string[], recommended = '') {
   );
 }
 
+const SEGMENTS = 'target-segments flex gap-0.5 p-[3px]';
+const segmentStyle = (checked: boolean) =>
+  `flex items-center justify-center flex-auto px-1 font-semibold rounded cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ring-blue-700 dark:ring-blue-300 dark:ring-offset-gray-900 sm:px-3 ${
+    checked
+      ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+      : 'text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-gray-800'
+  }`;
+const TARGET_CHOICE = 'bg-gray-100 dark:bg-gray-700/70';
+const TARGET_HOVER = 'hover:bg-gray-50 dark:hover:bg-gray-700/40';
+
+const TARGET_LABEL = 'text-xs text-gray-600 dark:text-gray-300';
+
 const ExploreDialog: FC<{
   me: Battler;
   spreads: readonly RankedSpread[];
@@ -1355,6 +1374,7 @@ const ExploreDialog: FC<{
   onClose: () => void;
 }> = ({ me, spreads, cp, isTarget, onAdd, onRemove, onClose }) => {
   const [justAdded, markJustAdded] = useJustAdded();
+  const [settingsOpen, showSettings] = useTargetSettings();
   const [shown, show] = useShownFinds();
   const [pickedCup, pickCup] = usePickedCup();
   const doneButton = useDoneButton();
@@ -1368,9 +1388,7 @@ const ExploreDialog: FC<{
     pickedCup,
     ivPreset,
   );
-  const cup = cups.some((known) => known.cup === pickedCup)
-    ? pickedCup
-    : OPEN_CUP.cup;
+  const cup = cups.find((known) => known.cup === pickedCup) ?? OPEN_CUP;
   const { fastMoves = [], recommendedMoves = [] } =
     MOVESETS[me.pokemon.id] ?? {};
   const [fastMove, pickFastMove] = usePickedFastMove(
@@ -1394,20 +1412,51 @@ const ExploreDialog: FC<{
     <Sheet
       onClose={onClose}
       initialFocus={doneButton}
-      className='flex flex-col w-full h-[85vh] max-h-full bg-white rounded-t-xl sm:h-[40rem] sm:max-w-sm sm:rounded-xl dark:bg-gray-800'
+      className='flex flex-col w-full h-[85vh] max-h-full bg-white rounded-t-xl sm:h-[90vh] sm:max-w-4xl sm:rounded-xl dark:bg-gray-800'
     >
       {(leaving) => (
         <>
-          <div className='p-4 pb-3 border-b border-gray-100 dark:border-gray-700'>
-            <Dialog.Title className={DIALOG_TITLE}>
-              Suggested targets
-            </Dialog.Title>
+          <div className='target-controls px-3 py-2 bg-gray-50 border-b border-gray-200 rounded-t-xl sm:px-5 sm:py-3 dark:bg-gray-800 dark:border-gray-700'>
+            <div className='flex items-center justify-between'>
+              <Dialog.Title className={DIALOG_TITLE}>
+                Suggested targets
+              </Dialog.Title>
+              <button
+                ref={doneButton}
+                type='button'
+                onClick={leaving(onClose)}
+                className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-800'
+              >
+                Done
+              </button>
+            </div>
 
-            <div className='grid grid-cols-2 mt-2 gap-2'>
+            <FoldButton
+              open={settingsOpen}
+              onToggle={showSettings}
+              className='justify-between w-full mt-2 text-left sm:hidden'
+            >
+              <span className='min-w-0 truncate'>
+                <span className='sr-only'>Target settings: </span>
+                {cup.name} · {ivPreset} · Lv {theirLevelCap}
+                {fastMoves.length > 1 &&
+                  ` · ${
+                    fastMove
+                      ? MOVES[fastMove]?.name ?? fastMove
+                      : 'Any fast move'
+                  }`}
+              </span>
+            </FoldButton>
+
+            <div
+              className={`mt-2 grid-cols-2 gap-2 sm:grid sm:gap-3 ${
+                settingsOpen ? 'grid' : 'hidden'
+              } ${fastMoves.length > 1 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}
+            >
               <label className='block'>
-                <span className={FIELD_LABEL}>Meta</span>
+                <span className={TARGET_LABEL}>Meta</span>
                 <select
-                  value={cup}
+                  value={cup.cup}
                   onChange={(evt) => pickCup(evt.target.value)}
                   className={SELECT}
                 >
@@ -1419,7 +1468,7 @@ const ExploreDialog: FC<{
                 </select>
               </label>
               <label className='block'>
-                <span className={FIELD_LABEL}>Their IVs</span>
+                <span className={TARGET_LABEL}>Their IVs</span>
                 <select
                   value={ivPreset}
                   onChange={(evt) => pickIVPreset(evt.target.value)}
@@ -1431,7 +1480,7 @@ const ExploreDialog: FC<{
                 </select>
               </label>
               <label className='block'>
-                <span className={FIELD_LABEL}>Their level cap</span>
+                <span className={TARGET_LABEL}>Their level cap</span>
                 <select
                   value={theirLevelCap}
                   onChange={(evt) =>
@@ -1448,7 +1497,7 @@ const ExploreDialog: FC<{
               </label>
               {fastMoves.length > 1 && (
                 <label className='block'>
-                  <span className={FIELD_LABEL}>Your fast move</span>
+                  <span className={TARGET_LABEL}>Your fast move</span>
                   <select
                     value={fastMove}
                     onChange={(evt) => pickFastMove(evt.target.value)}
@@ -1465,37 +1514,39 @@ const ExploreDialog: FC<{
               )}
             </div>
 
-            <input
-              type='search'
-              aria-label='Search Pokémon'
-              placeholder='Search Pokémon'
-              onChange={(evt) => search(evt.target.value)}
-              className='block w-full mt-3 rounded form-input focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
-            />
-
-            <div className='flex mt-3 gap-2'>
-              {FIND_FILTERS.map(({ key, name }) => (
-                <button
-                  key={key}
-                  type='button'
-                  aria-pressed={shown === key}
-                  onClick={() => show(key)}
-                  className={`px-2 ring-offset-white dark:ring-offset-gray-800 ${CHIP} ${
-                    shown === key
-                      ? CHIP_ON
-                      : `text-gray-500 dark:text-gray-400 ${CHIP_OFF}`
-                  }`}
-                >
-                  {name}
-                </button>
-              ))}
+            <div className='flex flex-col mt-2 gap-2 sm:flex-row'>
+              <RadioGroup value={shown} onChange={show} className={SEGMENTS}>
+                <RadioGroup.Label className='sr-only'>
+                  Target type
+                </RadioGroup.Label>
+                {FIND_FILTERS.map(({ key, name }) => (
+                  <RadioGroup.Option
+                    key={key}
+                    value={key}
+                    className={({ checked }) =>
+                      `${segmentStyle(
+                        checked,
+                      )} min-h-[36px] text-xs min-[360px]:text-sm`
+                    }
+                  >
+                    {name}
+                  </RadioGroup.Option>
+                ))}
+              </RadioGroup>
+              <input
+                type='search'
+                aria-label='Search Pokémon'
+                placeholder='Search Pokémon'
+                onChange={(evt) => search(evt.target.value)}
+                className='w-full min-w-0 sm:flex-1 form-input placeholder:text-gray-600 dark:placeholder:text-gray-300 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-800'
+              />
             </div>
           </div>
 
           {discoveries.length === 0 && (
             <p
               role='status'
-              className='flex items-center justify-center flex-grow px-4 text-sm text-center text-gray-500 dark:text-gray-400'
+              className='flex items-center justify-center flex-grow px-4 text-sm text-center text-gray-600 dark:text-gray-300'
             >
               {found === undefined
                 ? 'Loading PvPoke’s rankings…'
@@ -1509,41 +1560,46 @@ const ExploreDialog: FC<{
 
           <ul
             key={query}
-            className='flex-grow px-4 overflow-y-auto empty:hidden scroll-fade divide-y divide-gray-100 dark:divide-gray-700'
+            className='flex-grow px-3 sm:px-5 overflow-y-auto empty:hidden scroll-fade divide-y divide-gray-200 dark:divide-gray-700'
           >
             {discoveries.map(({ opponent, shadow, ivs, level, found }) => (
               <li
                 key={`${opponent.id}${shadow ? ' shadow' : ''}`}
-                className='py-3'
+                className='py-2 md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-x-6 md:items-center'
               >
-                <div className='flex items-center'>
-                  <SpeciesTypeIcons types={opponent.types} />
-                  <span className={`ml-2 ${ITEM_TITLE}`}>
-                    {shadow && 'Shadow '}
-                    {opponent.name}
-                  </span>
-                  <span className={`ml-1.5 tabular-nums ${FIELD_LABEL}`}>
+                <div className='flex items-center md:flex-wrap md:gap-y-0.5 md:self-start md:mt-1'>
+                  <div className='flex items-center gap-2'>
+                    <SpeciesTypeIcons types={opponent.types} />
+                    <span className={ITEM_TITLE}>
+                      {shadow && 'Shadow '}
+                      {opponent.name}
+                    </span>
+                  </div>
+                  <span
+                    className={`ml-1.5 md:ml-0 md:w-full tabular-nums ${TARGET_LABEL}`}
+                  >
                     {describeBuild({ ivs, level })}
                   </span>
                 </div>
 
                 {found.length === 0 && (
-                  <p className={`mt-1 ${FIELD_LABEL}`}>
+                  <p className={`mt-1 ${TARGET_LABEL}`}>
                     No thresholds to show with the current filters.
                   </p>
                 )}
                 {found.flatMap(({ criterion, result, steps }) =>
-                  steps.map((step) => {
+                  steps.map((step, index) => {
+                    const moveName = MOVES[result.move]?.name ?? '';
                     const target = { ...criterion, damage: step.damage };
                     const added = isTarget(target, ivs);
                     const row = `${opponent.id} ${String(shadow)} ${
                       criterion.chasing
                     } ${result.move} ${step.damage}`;
                     const offersRemove = added && justAdded !== row;
-                    const { goal, limit } = describeTarget(
+                    const { goal, short, limit } = describeTarget(
                       criterion.chasing,
                       step,
-                      MOVES[result.move]?.name ?? '',
+                      moveName,
                     );
 
                     return (
@@ -1557,18 +1613,36 @@ const ExploreDialog: FC<{
                         }}
                         onMouseLeave={() => markJustAdded(null)}
                         onBlur={() => markJustAdded(null)}
-                        className='flex items-center w-[calc(100%+1rem)] px-2 py-1.5 mt-1 -mx-2 text-left rounded-md group hover:bg-gray-100 dark:hover:bg-gray-900/50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
+                        className='flex items-center w-[calc(100%+1rem)] min-h-[44px] px-2 py-1 -mx-2 md:col-start-2 text-left rounded-md group hover:bg-gray-100 dark:hover:bg-gray-700/60 focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
                       >
-                        <span className='min-w-0 mr-auto'>
-                          <span className='block text-sm font-semibold'>
-                            {goal}
-                          </span>
+                        <span className='grid flex-1 min-w-0 grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-2 text-sm md:grid-cols-[minmax(0,1fr)_5rem_13rem]'>
+                          <span className='sr-only'>{goal}</span>
+                          {moveName ? (
+                            <>
+                              <span aria-hidden className='font-semibold'>
+                                {index === 0 && moveName}
+                              </span>
+                              <span
+                                aria-hidden
+                                className='tabular-nums text-right md:text-left'
+                              >
+                                {short}
+                              </span>
+                            </>
+                          ) : (
+                            <span
+                              aria-hidden
+                              className='col-span-2 font-semibold'
+                            >
+                              {goal}
+                            </span>
+                          )}
                           <span
                             title={exactShare({
                               count: step.spreadCount,
                               total: spreads.length,
                             })}
-                            className={`block tabular-nums ${FIELD_LABEL}`}
+                            className={`col-span-2 tabular-nums md:col-span-1 md:text-right ${TARGET_LABEL}`}
                           >
                             {limit} {statChased(criterion.chasing)} •{' '}
                             {formatShare(step.spreadCount, spreads.length)} of
@@ -1597,7 +1671,7 @@ const ExploreDialog: FC<{
                           </>
                         ) : (
                           <PlusIcon
-                            className='w-5 h-5 ml-2 text-gray-500 dark:text-gray-400'
+                            className='w-5 h-5 ml-2 text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300'
                             aria-hidden
                           />
                         )}
@@ -1619,17 +1693,6 @@ const ExploreDialog: FC<{
               </li>
             )}
           </ul>
-
-          <div className='flex justify-end p-4 pt-3 border-t border-gray-100 dark:border-gray-700'>
-            <button
-              ref={doneButton}
-              type='button'
-              onClick={leaving(onClose)}
-              className='px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded focus-visible-ring ring-offset-white dark:ring-offset-gray-800'
-            >
-              Done
-            </button>
-          </div>
         </>
       )}
     </Sheet>
@@ -1792,7 +1855,7 @@ const HitsEditor: FC<{
 
   return (
     <div className='space-y-2'>
-      <span className={FIELD_LABEL}>{opponent.name}&apos;s attacks</span>
+      <span className={TARGET_LABEL}>{opponent.name}&apos;s attacks</span>
 
       {hits.map((hit, index) => (
         <div key={index} className='flex items-center gap-2'>
@@ -1879,7 +1942,7 @@ const RequirementSummary: FC<{
     type='button'
     aria-expanded={open}
     onClick={onToggle}
-    className={`flex items-center w-full p-3 text-left border-gray-200 dark:border-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
+    className={`flex items-center w-full px-3 py-2 text-left border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
       open ? 'border-b rounded-t-lg' : 'border rounded-lg'
     }`}
   >
@@ -1920,7 +1983,7 @@ const RequirementEditor: FC<{
     : [...result.options, target];
 
   return (
-    <fieldset className='border border-gray-200 rounded-lg dark:border-gray-700'>
+    <fieldset className='min-w-0 border border-gray-300 rounded-lg dark:border-gray-600'>
       <legend className='sr-only'>Chasing</legend>
       <RequirementSummary
         criterion={criterion}
@@ -1928,7 +1991,7 @@ const RequirementEditor: FC<{
         open
         onToggle={onFold}
       />
-      <div className='grid grid-cols-2 gap-1 p-1'>
+      <div className='grid grid-cols-2 gap-1.5 p-2'>
         {CHASING.map((chasing) => (
           <button
             key={chasing.key}
@@ -1953,13 +2016,16 @@ const RequirementEditor: FC<{
               })
             }
             className={`flex flex-col p-2 text-left rounded-md focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-              criterion.chasing === chasing.key
-                ? 'text-blue-600 bg-gray-100 dark:text-blue-300 dark:bg-gray-900/50'
-                : ''
+              criterion.chasing === chasing.key ? TARGET_CHOICE : TARGET_HOVER
             }`}
           >
-            <span className='block text-sm font-semibold'>{chasing.name}</span>
-            <span className={`block ${FIELD_LABEL}`}>{chasing.hint}</span>
+            <span className='flex items-center gap-1 text-sm font-semibold'>
+              {chasing.name}
+              {criterion.chasing === chasing.key && (
+                <CheckIcon className='w-4 h-4' aria-hidden />
+              )}
+            </span>
+            <span className={`block ${TARGET_LABEL}`}>{chasing.hint}</span>
           </button>
         ))}
       </div>
@@ -1976,7 +2042,7 @@ const RequirementEditor: FC<{
         ) : (
           result.moves.length > 0 && (
             <label className='block'>
-              <span className={FIELD_LABEL}>
+              <span className={TARGET_LABEL}>
                 {attacking
                   ? `${me.pokemon.name}'s move`
                   : `${opponent.name}'s move`}
@@ -2034,7 +2100,7 @@ const RequirementEditor: FC<{
         )}
 
         <div>
-          <div className={`grid px-2 ${TARGET_COLUMNS} ${FIELD_LABEL}`}>
+          <div className={`grid px-2 ${TARGET_COLUMNS} ${TARGET_LABEL}`}>
             <span>
               {attacking || criterion.chasing === 'defense'
                 ? 'Target damage'
@@ -2058,21 +2124,20 @@ const RequirementEditor: FC<{
                 type='button'
                 aria-pressed={chosen}
                 onClick={() => onChange({ damage: option.damage })}
-                className={`grid w-full items-baseline px-2 py-1.5 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
-                  chosen ? 'bg-gray-100 dark:bg-gray-900/50' : ''
+                className={`grid w-full items-center min-h-[40px] px-2 py-1 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
+                  chosen ? TARGET_CHOICE : TARGET_HOVER
                 }`}
               >
-                <span
-                  className={`font-semibold ${
-                    chosen ? 'text-blue-600 dark:text-blue-300' : ''
-                  }`}
-                >
+                <span className='flex items-center gap-1 font-semibold'>
                   {short}
+                  {chosen && (
+                    <CheckIcon className='w-4 h-4 shrink-0' aria-hidden />
+                  )}
                 </span>
                 <span>{limit}</span>
                 <span className='text-right'>
                   {option.spreadCount}{' '}
-                  <span className={FIELD_LABEL}>
+                  <span className={TARGET_LABEL}>
                     {formatShare(option.spreadCount, total)}
                   </span>
                 </span>
@@ -2152,7 +2217,7 @@ const OpponentForm: FC<{
     <Sheet
       onClose={onClose}
       initialFocus={doneButton}
-      className='w-full max-h-full p-4 space-y-4 overflow-y-auto bg-white fields-inset rounded-t-xl sm:max-w-md sm:rounded-xl dark:bg-gray-800'
+      className='target-controls w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
     >
       {(leaving) => (
         <>
@@ -2186,10 +2251,10 @@ const OpponentForm: FC<{
           )}
 
           <div>
-            <div className='grid grid-cols-4 gap-2'>
+            <div className='grid grid-cols-4 gap-1.5 sm:gap-2 items-end'>
               {STATS.map((stat) => (
                 <label key={stat.key} className='block'>
-                  <span className={FIELD_LABEL}>{stat.name} IV</span>
+                  <span className={TARGET_LABEL}>{stat.name} IV</span>
                   <select
                     value={opponentSpread.ivs[stat.key]}
                     onChange={(evt) =>
@@ -2212,7 +2277,7 @@ const OpponentForm: FC<{
                 </label>
               ))}
               <label className='block'>
-                <span className={FIELD_LABEL}>Level cap</span>
+                <span className={TARGET_LABEL}>Level cap</span>
                 <select
                   value={first.levelCap}
                   onChange={(evt) =>
@@ -2229,7 +2294,11 @@ const OpponentForm: FC<{
               </label>
             </div>
 
-            <div className='flex flex-wrap items-center mt-2'>
+            <div
+              role='group'
+              aria-label='IV presets'
+              className={`${SEGMENTS} mt-2 max-[359px]:grid max-[359px]:grid-cols-2`}
+            >
               {ivPresets.map((preset) => {
                 const active =
                   ivsKey(preset.ivs) === ivsKey(opponentSpread.ivs);
@@ -2241,11 +2310,9 @@ const OpponentForm: FC<{
                     onClick={() =>
                       onChangeAll(() => ({ ivs: preset.ivs, damage: null }))
                     }
-                    className={`mb-2 mr-2 last:mr-0 transition-colors border py-1 px-2 text-sm font-semibold hover:text-blue-500 dark:hover:text-blue-300 rounded bg-gray-50 dark:bg-gray-900/50 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-                      active
-                        ? 'text-blue-500 dark:text-blue-300 border-gray-200 dark:border-gray-700'
-                        : 'text-gray-500 dark:text-gray-400 border-gray-100 dark:border-transparent'
-                    }`}
+                    className={`${segmentStyle(
+                      active,
+                    )} min-h-[32px] text-xs min-[360px]:text-[13px]`}
                   >
                     {preset.name}
                   </button>
@@ -2291,7 +2358,7 @@ const OpponentForm: FC<{
                   <span className='font-semibold'>
                     {formatShare(matches, total)}
                   </span>{' '}
-                  <span className={FIELD_LABEL}>
+                  <span className={TARGET_LABEL}>
                     of spreads meet all {requirements.length}
                   </span>
                 </p>
@@ -2308,7 +2375,7 @@ const OpponentForm: FC<{
                     move: getMoves(me)[0],
                   })
                 }
-                className={`${SIM_LINK} ml-auto text-sm whitespace-nowrap`}
+                className={`${SIM_LINK} ml-auto py-1 text-sm whitespace-nowrap`}
               >
                 <PlusIcon className='w-4 h-4 mr-1' aria-hidden />
                 Add requirement
@@ -2316,12 +2383,14 @@ const OpponentForm: FC<{
             </div>
           </div>
 
-          <DialogButtons
-            saveButton={doneButton}
-            onSave={leaving(onSave)}
-            onRemove={onRemove && leaving(onRemove)}
-            onClose={leaving(onClose)}
-          />
+          <div className='sticky bottom-0 px-3 pb-3 -mx-3 border-t border-gray-200 bg-white sm:px-5 sm:-mx-5 dark:bg-gray-800 dark:border-gray-700'>
+            <DialogButtons
+              saveButton={doneButton}
+              onSave={leaving(onSave)}
+              onRemove={onRemove && leaving(onRemove)}
+              onClose={leaving(onClose)}
+            />
+          </div>
         </>
       )}
     </Sheet>

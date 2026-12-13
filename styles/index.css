@@ -17,12 +17,26 @@ body {
 
 .form-select,
 .form-input {
-  @apply bg-white border border-gray-200 dark:border-gray-700 dark:bg-gray-800;
+  @apply rounded-lg bg-white border border-gray-200 dark:border-gray-700 dark:bg-gray-800;
 }
 
 .fields-inset .form-select,
 .fields-inset .form-input {
   @apply bg-gray-50 dark:bg-gray-900/50;
+}
+
+.target-controls label > span:first-child {
+  @apply text-gray-600 dark:text-gray-300;
+}
+
+.target-controls .form-select,
+.target-controls .form-input,
+.target-controls .target-fold {
+  @apply min-h-[44px] rounded-lg border bg-white border-gray-300 text-gray-900 dark:bg-gray-900/60 dark:border-gray-600/70 dark:text-gray-100;
+}
+
+.target-segments {
+  @apply rounded-lg border border-gray-300 bg-gray-100 dark:border-gray-600/70 dark:bg-gray-900/60;
 }
 
 @property --scroll-fade-top {
