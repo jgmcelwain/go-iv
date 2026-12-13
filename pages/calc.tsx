@@ -2859,7 +2859,6 @@ function SpreadTable(props: SpreadTableProps) {
             : targetCount === 1
             ? 'hit this target'
             : `hit all ${targetCount} targets`}
-          {isCapped && ` · top ${MAX_TABLE_ROWS} shown`}
         </span>
         {resultCount > MAX_TABLE_ROWS && (
           <button
