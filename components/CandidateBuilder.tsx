@@ -1,6 +1,6 @@
-import React, { FC, useEffect } from 'react';
+import React, { FC } from 'react';
 
-import { useCandidate } from '../hooks/useCandidate';
+import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { MEGA_POKEMON } from '../lib/megaLeagueSpreads';
 
 import CandidateBuilderStickyHeader from './CandidateBuilderStickyHeader';
@@ -10,28 +10,24 @@ import CandidateBuilderIVs from './CandidateBuilderIVs';
 import CandidateBuilderIVFloor from './CandidateBuilderIVFloor';
 import CandidateBuilderMinimumLevel from './CandidateBuilderMinimumLevel';
 import CandidateBuilderRankingMetric from './CandidateBuilderRankingMetric';
-import { useMegaLink } from './AppHeader';
+import { useOfferMegaLink } from './AppHeader';
 
-function useOfferMegaLink() {
+function CandidateMegaLink() {
   const { candidate } = useCandidate();
-  const { setMegaPath } = useMegaLink();
   const { id } = candidate.species.defaultForm;
-  const { atk, def, sta } = candidate.ivs;
+  const { atk, def, sta } = useCandidateIVs();
   const megaPath = MEGA_POKEMON.some((pokemon) => pokemon.id === id)
     ? `/mega/${id}/${atk}/${def}/${sta}/${candidate.rankingMetric}`
     : null;
 
-  useEffect(() => {
-    setMegaPath(megaPath);
-    return () => setMegaPath(null);
-  }, [megaPath, setMegaPath]);
+  useOfferMegaLink(megaPath);
+  return null;
 }
 
 const CandidateBuilder: FC = () => {
-  useOfferMegaLink();
-
   return (
     <>
+      <CandidateMegaLink />
       <CandidateBuilderStickyHeader />
 
       <section className='flex flex-wrap items-start justify-start w-full px-4 mb-4 sm:px-0'>

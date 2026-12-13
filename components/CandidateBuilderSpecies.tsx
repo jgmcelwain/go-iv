@@ -11,6 +11,7 @@ import {
   CandidateActionTypes,
   Candidate,
 } from '../hooks/useCandidate';
+import { PokemonList } from './PokemonList';
 import { usePokemonSelections } from '../hooks/usePokedex';
 
 function useInputRef() {
@@ -19,7 +20,7 @@ function useInputRef() {
 
 function useSyncInputToCandidate(
   input: MutableRefObject<HTMLInputElement | null>,
-  candidate: Candidate,
+  candidate: Pick<Candidate, 'species'>,
 ) {
   useEffect(() => {
     // sync candidate with input value if the candidate has been edited by
@@ -74,11 +75,7 @@ const CandidateBuilderSpecies: FC = () => {
         ref={input}
       />
 
-      <datalist id='pokemon-list'>
-        {pokedex.list.map((pokemon) => (
-          <option key={pokemon.id} value={pokemon.name} />
-        ))}
-      </datalist>
+      <PokemonList id='pokemon-list' pokemon={pokedex.list} />
     </label>
   );
 };

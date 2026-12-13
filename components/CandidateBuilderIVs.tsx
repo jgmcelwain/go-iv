@@ -1,6 +1,10 @@
 import React, { FC } from 'react';
 
-import { useCandidate, CandidateActionTypes } from '../hooks/useCandidate';
+import {
+  useCandidate,
+  useCandidateIVs,
+  CandidateActionTypes,
+} from '../hooks/useCandidate';
 
 import { IV, IV_RANGE } from '../data/iv';
 import { STATS } from '../data/stat';
@@ -8,6 +12,7 @@ import { useSettings } from '../hooks/useSettings';
 
 const CandidateBuilderIVs: FC = () => {
   const { candidate, dispatch } = useCandidate();
+  const ivs = useCandidateIVs();
   const { settings } = useSettings();
 
   return (
@@ -28,7 +33,7 @@ const CandidateBuilderIVs: FC = () => {
                 },
               })
             }
-            value={candidate.ivs[stat.key]}
+            value={ivs[stat.key]}
             className='block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900'
           >
             {IV_RANGE.filter((iv) => iv >= candidate.floor)

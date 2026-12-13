@@ -1,6 +1,7 @@
 import React, {
   FC,
   ReactNode,
+  memo,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -27,13 +28,14 @@ import {
   getMegaLeagueSpreads,
   ivsKey,
 } from '../../lib/megaLeagueSpreads';
-import { getMetricPercent } from '../../lib/generateRankedSpreads';
+import { findSpread, getMetricPercent } from '../../lib/generateRankedSpreads';
 import { formatValue } from '../../utils/formatValue';
 import { isSubsequence } from '../../utils/isSubsequence';
 import { getPercentColors } from '../../utils/getRankColors';
 import * as CandidateLeagueTableCells from '../../components/CandidateLeagueTableCells';
 import { RankedSpreadLevel } from '../../components/RankedSpreadLevel';
 import { StickySummary } from '../../components/CandidateBuilderStickyHeader';
+import { PokemonList } from '../../components/PokemonList';
 import MegaEvolutionIcon from '../../components/MegaEvolutionIcon';
 import SpeciesTypeIcons from '../../components/SpeciesTypeIcons';
 
@@ -167,9 +169,7 @@ function useMegaReference(savedChoices: Choices) {
           )
     ).slice(0, TOP_SPREAD_COUNT);
   }, [spreads, sort, cpMargin]);
-  const yourSpread = spreads.find(
-    (spread) => ivsKey(spread.ivs) === ivsKey(ivs),
-  );
+  const yourSpread = findSpread(spreads, ivs);
 
   return {
     availablePokemon,
@@ -235,12 +235,17 @@ const highestCP = (
 
 const { Header, Body } = CandidateLeagueTableCells;
 
-const SpreadRow: FC<{
+const SpreadRow = memo(function SpreadRow({
+  spread,
+  pinned,
+  isEntered,
+  rankingMetric,
+}: {
   spread: MegaLeagueSpread;
   pinned: boolean;
   isEntered: boolean;
   rankingMetric: RankableMetric;
-}> = ({ spread, pinned, isEntered, rankingMetric }) => {
+}) {
   const colors = getPercentColors(spread.averagePercent);
   const cell = pinned
     ? `bg-gray-50 border-b-4 ${STICKY_PINNED_ROW}`
@@ -296,7 +301,7 @@ const SpreadRow: FC<{
       })}
     </tr>
   );
-};
+});
 
 const SortButton: FC<{
   active: boolean;
@@ -540,11 +545,7 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
             className='block w-full mt-1 rounded form-input focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
           />
 
-          <datalist id='mega-pokemon-list'>
-            {availablePokemon.map((species) => (
-              <option key={species.id} value={species.name} />
-            ))}
-          </datalist>
+          <PokemonList id='mega-pokemon-list' pokemon={availablePokemon} />
         </label>
 
         <div className='grid grid-cols-3 gap-2 mr-6'>

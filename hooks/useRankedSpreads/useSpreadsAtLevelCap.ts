@@ -4,9 +4,12 @@ import { LevelCapNumber } from '../../data/levelCap';
 import { Pokemon } from '../../data/pokedex';
 
 import { useLeague } from '../useLeague';
-import { useCandidate } from '../useCandidate';
+import { useCandidate, useCandidateIVs } from '../useCandidate';
 
-import { getRankedSpreads, rankSpread } from '../../lib/generateRankedSpreads';
+import {
+  createSpreadRanker,
+  getRankedSpreads,
+} from '../../lib/generateRankedSpreads';
 
 function useRankingOptions(levelCapNumber: LevelCapNumber, species: Pokemon) {
   const { league } = useLeague();
@@ -33,17 +36,25 @@ export function useCandidateSpreadAtLevelCap(
   levelCapNumber: LevelCapNumber,
   species: Pokemon,
 ) {
-  const { candidate } = useCandidate();
   const options = useRankingOptions(levelCapNumber, species);
-  const { atk, def, sta } = candidate.ivs;
+  const { atk, def, sta } = useCandidateIVs();
   const { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric } = options;
 
-  return useMemo(
+  const rankSpread = useMemo(
     () =>
-      rankSpread(
-        { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric },
-        { atk, def, sta },
-      ),
-    [pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric, atk, def, sta],
+      createSpreadRanker({
+        pokemon,
+        floor,
+        maxCP,
+        maxLevel,
+        minLevel,
+        rankingMetric,
+      }),
+    [pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric],
+  );
+
+  return useMemo(
+    () => rankSpread({ atk, def, sta }),
+    [rankSpread, atk, def, sta],
   );
 }

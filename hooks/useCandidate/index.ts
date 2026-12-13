@@ -22,9 +22,17 @@ export type CachedCandidate = Omit<Candidate, 'species'> & {
 };
 
 export const Context = createContext<{
-  candidate: Candidate;
+  candidate: Omit<Candidate, 'ivs'>;
   dispatch: Dispatch;
 } | null>(null);
+
+export const IVContext = createContext<Candidate['ivs'] | null>(null);
+
+export function useCandidateIVs() {
+  const ivs = useContext(IVContext);
+  if (!ivs) throw new Error('Missing candidate IVs');
+  return ivs;
+}
 
 export function useCandidate() {
   const value = useContext(Context);

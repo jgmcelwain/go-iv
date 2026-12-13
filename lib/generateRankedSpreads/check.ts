@@ -2,7 +2,12 @@ import { deepStrictEqual } from 'assert';
 
 import { POKEDEX, getPokemonByID } from '../../data/pokedex';
 import { RANKABLE_METRICS } from '../../data/stat';
-import { generateRankedSpreads, rankSpread } from '.';
+import {
+  createSpreadRanker,
+  generateRankedSpreads,
+  getTopSpreads,
+  findSpread,
+} from '.';
 import { getBattleOnlyFormStats } from './getMaximizedStats';
 import { MEGA_POKEMON, getMegaLeagueSpreads } from '../megaLeagueSpreads';
 
@@ -64,25 +69,29 @@ for (const seen of [
 let checked = 0;
 for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
   for (const maxCP of [500, 1500, 2500, 10000] as const) {
-    for (const { key: rankingMetric } of RANKABLE_METRICS) {
-      const options = {
-        pokemon,
-        floor: 1,
-        maxCP,
-        maxLevel: 51,
-        minLevel: 10,
-        rankingMetric,
-      } as const;
-
-      const spreads = generateRankedSpreads(options);
+    const options = {
+      pokemon,
+      floor: 1,
+      maxCP,
+      maxLevel: 51,
+      minLevel: 10,
+    } as const;
+    const tops = getTopSpreads(
+      options,
+      RANKABLE_METRICS.map(({ key }) => key),
+    );
+    for (let index = 0; index < RANKABLE_METRICS.length; index++) {
+      const rankingMetric = RANKABLE_METRICS[index].key;
+      const rankSpread = createSpreadRanker({ ...options, rankingMetric });
+      const spreads = generateRankedSpreads({ ...options, rankingMetric });
+      deepStrictEqual(tops[index]?.ivs, spreads[0]?.ivs);
       for (let i = 0; i < spreads.length; i += 97) {
-        deepStrictEqual(rankSpread(options, spreads[i].ivs), spreads[i]);
+        deepStrictEqual(rankSpread(spreads[i].ivs), spreads[i]);
         checked++;
       }
-      deepStrictEqual(
-        rankSpread(options, { atk: 0, def: 0, sta: 0 }),
-        undefined,
-      );
+      deepStrictEqual(rankSpread({ atk: 0, def: 0, sta: 0 }), undefined);
+      const perfect = { atk: 15, def: 15, sta: 15 } as const;
+      deepStrictEqual(rankSpread(perfect), findSpread(spreads, perfect));
     }
   }
 }

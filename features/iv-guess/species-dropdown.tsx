@@ -1,5 +1,6 @@
 import { MutableRefObject, startTransition, useEffect, useRef } from 'react';
 
+import { PokemonList } from '../../components/PokemonList';
 import { usePokedex } from '../../hooks/usePokedex';
 import { Pokemon } from '../../data/pokedex';
 
@@ -26,11 +27,13 @@ function useSyncInputToValue(
 
 interface SpeciesDropdownProps {
   label: string;
+  listId?: string;
   value: Pokemon;
   onChange: (pokemon: Pokemon) => void;
 }
 export function SpeciesDropdown({
   label,
+  listId,
   value,
   onChange,
 }: SpeciesDropdownProps) {
@@ -61,18 +64,14 @@ export function SpeciesDropdown({
           }
         }}
         type='text'
-        list='pokemon-list'
+        list={listId ?? 'pokemon-list'}
         defaultValue={value.name}
         className='block w-full mt-1 rounded form-input focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
         placeholder='Pokémon Name'
         ref={input}
       />
 
-      <datalist id='pokemon-list'>
-        {pokedex.list.map((pokemon) => (
-          <option key={pokemon.id} value={pokemon.name} />
-        ))}
-      </datalist>
+      {!listId && <PokemonList id='pokemon-list' pokemon={pokedex.list} />}
     </label>
   );
 }

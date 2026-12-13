@@ -4,7 +4,7 @@ import { IVFloor } from '../../data/ivFloor';
 import { Pokemon, PokemonIVs, PokemonStats } from '../../data/pokedex';
 
 import { getMaximizedStats } from './getMaximizedStats';
-import { getIVSpreads } from './getIVSpreads';
+import { forEachIVSpread } from './getIVSpreads';
 import { RankableMetric } from '../../data/stat';
 
 export type ComparableToMax = {
@@ -47,6 +47,15 @@ type RankingOptions = {
   rankingMetric: RankableMetric;
 };
 
+export function findSpread<T extends { ivs: PokemonIVs }>(
+  spreads: readonly T[],
+  { atk, def, sta }: PokemonIVs,
+) {
+  return spreads.find(
+    ({ ivs }) => ivs.atk === atk && ivs.def === def && ivs.sta === sta,
+  );
+}
+
 export const getMetricPercent = (
   spread: RankedSpread,
   rankingMetric: RankableMetric,
@@ -62,63 +71,72 @@ const compareToMax = (value: number, max: number): ComparableToMax => ({
 
 type SpreadOptions = Omit<RankingOptions, 'rankingMetric'>;
 
-function getMaximizedSpreads({
-  pokemon,
-  floor,
-  maxCP,
-  maxLevel,
-  minLevel,
-}: SpreadOptions) {
-  const spreads: SpreadWithMaximizedStats[] = [];
-
-  for (const ivs of getIVSpreads(floor)) {
+function forEachSpread(
+  { pokemon, floor, maxCP, maxLevel, minLevel }: SpreadOptions,
+  visit: (spread: SpreadWithMaximizedStats) => void,
+) {
+  forEachIVSpread(floor, (ivs) => {
     const spread = getMaximizedStats(pokemon, ivs, maxCP, maxLevel);
-    if (spread.level >= minLevel) spreads.push(spread);
-  }
-
-  return spreads;
+    if (spread.level >= minLevel) visit(spread);
+  });
 }
+
+const getScore = (spread: SpreadWithMaximizedStats, metric: RankableMetric) =>
+  metric === 'product' || metric === 'bulkProduct'
+    ? spread[metric]
+    : spread.stats[metric];
+
+// Equal scores share a rank. The tiebreak only decides display order.
+const getTiebreak = (
+  spread: SpreadWithMaximizedStats,
+  metric: RankableMetric,
+) => (metric === 'product' ? spread.cp : spread.product);
 
 const toScoredSpread = (
   spread: SpreadWithMaximizedStats,
   rankingMetric: RankableMetric,
 ): ScoredSpread => ({
   ...spread,
-  score:
-    rankingMetric === 'product' || rankingMetric === 'bulkProduct'
-      ? spread[rankingMetric]
-      : spread.stats[rankingMetric],
-  // spreads with equal scores share a rank, so the tiebreak only decides
-  // the order they are listed in
-  tiebreak: rankingMetric === 'product' ? spread.cp : spread.product,
+  score: getScore(spread, rankingMetric),
+  tiebreak: getTiebreak(spread, rankingMetric),
 });
-
-const getScoredSpreads = (options: RankingOptions) =>
-  getMaximizedSpreads(options).map((spread) =>
-    toScoredSpread(spread, options.rankingMetric),
-  );
 
 const compareSpreads = (a: ScoredSpread, b: ScoredSpread) =>
   b.score - a.score || b.tiebreak - a.tiebreak;
+
+function pickTop(
+  best: ScoredSpread | undefined,
+  spread: SpreadWithMaximizedStats,
+  metric: RankableMetric,
+  score = getScore(spread, metric),
+) {
+  if (
+    !best ||
+    score > best.score ||
+    (score === best.score && getTiebreak(spread, metric) > best.tiebreak)
+  ) {
+    return toScoredSpread(spread, metric);
+  }
+  return best;
+}
 
 export function getTopSpreads(
   options: SpreadOptions,
   rankingMetrics: RankableMetric[],
 ) {
-  const spreads = getMaximizedSpreads(options);
-  return rankingMetrics.map((rankingMetric) =>
-    spreads
-      .map((spread) => toScoredSpread(spread, rankingMetric))
-      .reduce((top, spread) =>
-        compareSpreads(spread, top) < 0 ? spread : top,
-      ),
-  );
+  const tops: ScoredSpread[] = [];
+  forEachSpread(options, (spread) => {
+    for (let i = 0; i < rankingMetrics.length; i++) {
+      tops[i] = pickTop(tops[i], spread, rankingMetrics[i]);
+    }
+  });
+  return tops;
 }
 
 const toRankedSpread = (
-  spread: ScoredSpread,
+  spread: SpreadWithMaximizedStats,
   rank: number,
-  rankOne: ScoredSpread,
+  rankOne: SpreadWithMaximizedStats,
 ): RankedSpread => ({
   rank,
   ivs: spread.ivs,
@@ -134,7 +152,11 @@ const toRankedSpread = (
 });
 
 export function generateRankedSpreads(options: RankingOptions) {
-  const spreads = getScoredSpreads(options).sort(compareSpreads);
+  const spreads: ScoredSpread[] = [];
+  forEachSpread(options, (spread) => {
+    spreads.push(toScoredSpread(spread, options.rankingMetric));
+  });
+  spreads.sort(compareSpreads);
 
   let rank = 1;
   return spreads.map((spread, i) => {
@@ -143,24 +165,36 @@ export function generateRankedSpreads(options: RankingOptions) {
   });
 }
 
-export function rankSpread(options: RankingOptions, ivs: PokemonIVs) {
-  const spreads = getScoredSpreads(options);
-  const target = spreads.find(
-    (spread) =>
-      spread.ivs.atk === ivs.atk &&
-      spread.ivs.def === ivs.def &&
-      spread.ivs.sta === ivs.sta,
-  );
-  if (target === undefined) return undefined;
+export function createSpreadRanker(options: RankingOptions) {
+  const { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric } = options;
+  const scores = new Float64Array((16 - floor) ** 3);
+  let count = 0;
+  let rankOne: ScoredSpread | undefined;
 
-  let rankOne = spreads[0];
-  let higherCount = 0;
-  for (const spread of spreads) {
-    if (compareSpreads(spread, rankOne) < 0) rankOne = spread;
-    if (spread.score > target.score) higherCount++;
-  }
+  forEachSpread(options, (spread) => {
+    const score = getScore(spread, rankingMetric);
+    scores[count++] = score;
+    rankOne = pickTop(rankOne, spread, rankingMetric, score);
+  });
 
-  return toRankedSpread(target, higherCount + 1, rankOne);
+  return (ivs: PokemonIVs) => {
+    if (
+      !rankOne ||
+      ![ivs.atk, ivs.def, ivs.sta].every(
+        (iv) => Number.isInteger(iv) && iv >= floor && iv <= 15,
+      )
+    )
+      return;
+    const target = getMaximizedStats(pokemon, ivs, maxCP, maxLevel);
+    if (target.level < minLevel) return;
+
+    const score = getScore(target, rankingMetric);
+    let rank = 1;
+    for (let i = 0; i < count; i++) {
+      rank += Number(scores[i] > score);
+    }
+    return toRankedSpread(target, rank, rankOne);
+  };
 }
 
 const CACHE_LIMIT = 6;
