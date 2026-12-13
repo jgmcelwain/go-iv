@@ -107,22 +107,22 @@ const CHASING: { key: Chasing; name: string; hint: string }[] = [
   {
     key: 'attack',
     name: 'Attack',
-    hint: 'Breakpoint (deal more damage)',
+    hint: 'Deal more damage',
   },
   {
     key: 'defense',
     name: 'Defense',
-    hint: 'Bulkpoint (take less damage)',
+    hint: 'Take less damage',
   },
   {
     key: 'priority',
     name: 'CAP',
-    hint: 'Charged attack priority (win ties)',
+    hint: 'Win attack ties',
   },
   {
     key: 'survive',
     name: 'Survive',
-    hint: 'Enough HP to outlast a run of attacks',
+    hint: 'Keep at least 1 HP',
   },
 ];
 
@@ -307,36 +307,44 @@ const FoldButton: FC<{
 );
 
 const STAGE_STEP =
-  'p-1 border border-gray-200 rounded dark:border-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
+  'flex items-center justify-center flex-1 h-8 rounded hover:bg-white dark:hover:bg-gray-700 disabled:opacity-40 focus-visible-ring ring-offset-white dark:ring-offset-gray-800';
 
 const StageStepper: FC<{
-  name: string;
+  pokemon: string;
+  stat: string;
   stage: number;
   onChange: (stage: number) => void;
-}> = ({ name, stage, onChange }) => (
-  <div role='group' aria-label={name} className='flex items-center gap-1.5'>
-    <span className={`mr-auto min-w-0 truncate ${FIELD_LABEL}`}>{name}</span>
-    <button
-      type='button'
-      disabled={!STAGES.includes(stage - 1)}
-      onClick={() => onChange(stage - 1)}
-      className={STAGE_STEP}
-    >
-      <span className='sr-only'>Lower</span>
-      <MinusIcon className='w-4 h-4' aria-hidden />
-    </button>
-    <span className='w-6 text-sm font-semibold text-center tabular-nums'>
-      {formatStage(stage)}
-    </span>
-    <button
-      type='button'
-      disabled={!STAGES.includes(stage + 1)}
-      onClick={() => onChange(stage + 1)}
-      className={STAGE_STEP}
-    >
-      <span className='sr-only'>Raise</span>
-      <PlusIcon className='w-4 h-4' aria-hidden />
-    </button>
+}> = ({ pokemon, stat, stage, onChange }) => (
+  <div role='group' aria-label={`${pokemon}’s ${stat}`}>
+    <div className={`flex gap-1 ${TARGET_LABEL}`}>
+      <span className='truncate' title={pokemon}>
+        {pokemon}
+      </span>
+      <span className='font-semibold capitalize'>{stat}</span>
+    </div>
+    <div className={`${SEGMENTS} mt-1 items-center`}>
+      <button
+        type='button'
+        aria-label={`Lower ${pokemon}’s ${stat}`}
+        disabled={!STAGES.includes(stage - 1)}
+        onClick={() => onChange(stage - 1)}
+        className={STAGE_STEP}
+      >
+        <MinusIcon className='w-4 h-4' aria-hidden />
+      </button>
+      <output className='w-7 text-sm font-semibold text-center tabular-nums'>
+        {formatStage(stage)}
+      </output>
+      <button
+        type='button'
+        aria-label={`Raise ${pokemon}’s ${stat}`}
+        disabled={!STAGES.includes(stage + 1)}
+        onClick={() => onChange(stage + 1)}
+        className={STAGE_STEP}
+      >
+        <PlusIcon className='w-4 h-4' aria-hidden />
+      </button>
+    </div>
   </div>
 );
 
@@ -1359,8 +1367,6 @@ const segmentStyle = (checked: boolean) =>
       ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
       : 'text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-gray-800'
   }`;
-const TARGET_CHOICE = 'bg-gray-100 dark:bg-gray-700/70';
-const TARGET_HOVER = 'hover:bg-gray-50 dark:hover:bg-gray-700/40';
 
 const TARGET_LABEL = 'text-xs text-gray-600 dark:text-gray-300';
 
@@ -1812,8 +1818,6 @@ const CopyCustomGroup: FC<{ group: string }> = ({ group }) => {
   );
 };
 
-const useFold = (startsOpen: boolean) => useState(startsOpen);
-
 function useDoneButton() {
   return useRef<HTMLButtonElement>(null);
 }
@@ -1939,7 +1943,7 @@ const RequirementSummary: FC<{
     aria-expanded={open}
     onClick={onToggle}
     className={`flex items-center w-full px-3 py-2 text-left border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-      open ? 'border-b rounded-t-lg' : 'border rounded-lg'
+      open ? 'rounded-t-lg' : 'border rounded-lg'
     }`}
   >
     <span className='flex-grow min-w-0'>
@@ -1967,9 +1971,6 @@ const RequirementEditor: FC<{
   onFold: () => void;
   onRemove?: () => void;
 }> = ({ criterion, result, total, me, onChange, onFold, onRemove }) => {
-  const [showsStages, showStages] = useFold(
-    criterion.attackStage !== 0 || criterion.defenseStage !== 0,
-  );
   const { opponent, opponentShadow, target } = result;
   const attacking = criterion.chasing === 'attack';
   const options = result.options.some(
@@ -1987,46 +1988,49 @@ const RequirementEditor: FC<{
         open
         onToggle={onFold}
       />
-      <div className='grid grid-cols-2 gap-1.5 p-2'>
-        {CHASING.map((chasing) => (
-          <button
-            key={chasing.key}
-            type='button'
-            aria-pressed={criterion.chasing === chasing.key}
-            onClick={() =>
-              onChange({
-                chasing: chasing.key,
-                move:
-                  chasing.key === 'priority'
-                    ? ''
-                    : getMoves(
-                        chasing.key === 'attack'
-                          ? me
-                          : { pokemon: opponent, shadow: opponentShadow },
-                      )[0],
-                damage: null,
-                ...(chasing.key === 'survive' &&
-                  !criterion.hits?.length && {
-                    hits: getDefaultHits(opponent),
-                  }),
-              })
-            }
-            className={`flex flex-col p-2 text-left rounded-md focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${
-              criterion.chasing === chasing.key ? TARGET_CHOICE : TARGET_HOVER
-            }`}
-          >
-            <span className='flex items-center gap-1 text-sm font-semibold'>
-              {chasing.name}
-              {criterion.chasing === chasing.key && (
-                <CheckIcon className='w-4 h-4' aria-hidden />
-              )}
-            </span>
-            <span className={`block ${TARGET_LABEL}`}>{chasing.hint}</span>
-          </button>
-        ))}
-      </div>
+      <div className='px-3 pt-1 pb-3 space-y-3'>
+        <RadioGroup
+          value={criterion.chasing}
+          onChange={(chasing: Chasing) =>
+            onChange({
+              chasing,
+              move:
+                chasing === 'priority'
+                  ? ''
+                  : getMoves(
+                      chasing === 'attack'
+                        ? me
+                        : { pokemon: opponent, shadow: opponentShadow },
+                    )[0],
+              damage: null,
+              ...(chasing === 'survive' &&
+                !criterion.hits?.length && {
+                  hits: getDefaultHits(opponent),
+                }),
+            })
+          }
+        >
+          <RadioGroup.Label className='sr-only'>
+            Requirement type
+          </RadioGroup.Label>
+          <div className='target-segments grid grid-cols-2 gap-0.5 p-[3px]'>
+            {CHASING.map(({ key, name, hint }) => (
+              <RadioGroup.Option
+                key={key}
+                value={key}
+                className={({ checked }) => segmentStyle(checked)}
+              >
+                <div className='h-full w-full py-1.5 min-[360px]:px-1 sm:px-0'>
+                  <RadioGroup.Label as='span'>{name}</RadioGroup.Label>
+                  <RadioGroup.Description className='text-xs font-normal opacity-90'>
+                    {hint}
+                  </RadioGroup.Description>
+                </div>
+              </RadioGroup.Option>
+            ))}
+          </div>
+        </RadioGroup>
 
-      <div className='p-3 pt-2 space-y-3'>
         {criterion.chasing === 'survive' ? (
           <HitsEditor
             opponent={opponent}
@@ -2065,33 +2069,18 @@ const RequirementEditor: FC<{
         )}
 
         {result.moves.length > 0 && (
-          <div>
-            <FoldButton
-              open={showsStages}
-              onToggle={showStages}
-              className='ring-offset-white dark:ring-offset-gray-800'
-            >
-              Stat changes
-            </FoldButton>
-
-            {showsStages && (
-              <div className='mt-2 space-y-2'>
-                {STAGE_STATS.map(({ key, name, isAttackers }) => (
-                  <StageStepper
-                    key={key}
-                    name={`${
-                      attacking === isAttackers
-                        ? me.pokemon.name
-                        : opponent.name
-                    }'s ${name}`}
-                    stage={criterion[key]}
-                    onChange={(stage) =>
-                      onChange({ [key]: stage, damage: null })
-                    }
-                  />
-                ))}
-              </div>
-            )}
+          <div className='grid grid-cols-2 gap-2'>
+            {STAGE_STATS.map(({ key, name, isAttackers }) => (
+              <StageStepper
+                key={key}
+                pokemon={
+                  attacking === isAttackers ? me.pokemon.name : opponent.name
+                }
+                stat={name}
+                stage={criterion[key]}
+                onChange={(stage) => onChange({ [key]: stage, damage: null })}
+              />
+            ))}
           </div>
         )}
 
@@ -2121,7 +2110,9 @@ const RequirementEditor: FC<{
                 aria-pressed={chosen}
                 onClick={() => onChange({ damage: option.damage })}
                 className={`grid w-full items-center min-h-[40px] px-2 py-1 mt-1 text-sm text-left rounded-md tabular-nums focus-visible-ring ring-offset-white dark:ring-offset-gray-800 ${TARGET_COLUMNS} ${
-                  chosen ? TARGET_CHOICE : TARGET_HOVER
+                  chosen
+                    ? 'bg-gray-100 dark:bg-gray-700/70'
+                    : 'hover:bg-gray-50 dark:hover:bg-gray-700/40'
                 }`}
               >
                 <span className='flex items-center gap-1 font-semibold'>
@@ -2213,7 +2204,7 @@ const OpponentForm: FC<{
     <Sheet
       onClose={onClose}
       initialFocus={doneButton}
-      className='target-controls w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
+      className='target-controls opponent-fields w-full max-h-full px-3 pt-3 space-y-3 overflow-y-auto scroll-pb-20 bg-white rounded-t-xl sm:px-5 sm:pt-5 sm:max-w-lg sm:rounded-xl dark:bg-gray-800'
     >
       {(leaving) => (
         <>

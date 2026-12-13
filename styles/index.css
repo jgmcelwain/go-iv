@@ -35,6 +35,12 @@ body {
   @apply min-h-[44px] rounded-lg border bg-white border-gray-300 text-gray-900 dark:bg-gray-900/60 dark:border-gray-600/70 dark:text-gray-100;
 }
 
+.opponent-fields .form-input,
+.opponent-fields .form-select,
+.opponent-fields .target-fold {
+  @apply min-h-[40px] py-1.5;
+}
+
 .target-segments {
   @apply rounded-lg border border-gray-300 bg-gray-100 dark:border-gray-600/70 dark:bg-gray-900/60;
 }
