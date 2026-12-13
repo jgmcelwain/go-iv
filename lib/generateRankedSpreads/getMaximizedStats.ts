@@ -42,10 +42,14 @@ const LAST_CPM_LEVEL = 1 + (CPMs.length - 1) / 2;
 // The multiplier stops growing past the last CPM level, so a form that never
 // reaches the cap counts as level 80 here.
 function getCapLevel({ atk, def, sta }: PokemonStats, maxCP: LeagueCPCap) {
-  let level = 1;
-  while (level < LAST_CPM_LEVEL && getCP(atk, def, sta, level + 0.5) <= maxCP) {
-    level += 0.5;
+  let low = 0;
+  let high = CPMs.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (getCP(atk, def, sta, 1 + mid / 2) <= maxCP) low = mid;
+    else high = mid - 1;
   }
+  const level = 1 + low / 2;
   return level === LAST_CPM_LEVEL ? 80 : level;
 }
 

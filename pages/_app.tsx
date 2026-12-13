@@ -15,10 +15,7 @@ import { SpeculativePokemonProvider } from '../hooks/useSpeculativePokemon';
 
 import { Analytics } from '@vercel/analytics/react';
 import Head from 'next/head';
-import AppHeader, {
-  MegaLinkContext,
-  useMegaLinkState,
-} from '../components/AppHeader';
+import AppHeader, { MegaLinkProvider } from '../components/AppHeader';
 import type { ReleaseBanner } from '../components/AppReleaseBanner';
 import AppFooter from '../components/AppFooter';
 
@@ -37,8 +34,6 @@ type InitialProps = {
 const App: FC<AppProps & InitialProps> & {
   getInitialProps: (arg0: AppContext) => Promise<InitialProps>;
 } = ({ Component, pageProps, settings, releaseBanner, speculativePokemon }) => {
-  const megaLink = useMegaLinkState();
-
   return (
     <React.StrictMode>
       <style jsx global>{`
@@ -78,7 +73,7 @@ const App: FC<AppProps & InitialProps> & {
               <meta name='apple-mobile-web-app-capable' content='yes' />
             </Head>
 
-            <MegaLinkContext.Provider value={megaLink}>
+            <MegaLinkProvider>
               <AppHeader releaseBanner={releaseBanner} />
 
               <section className='flex flex-col items-start justify-start flex-auto w-full min-h-screen px-0 mt-2 mx-auto max-w-8xl sm:px-4 md:px-8'>
@@ -88,7 +83,7 @@ const App: FC<AppProps & InitialProps> & {
 
                 <AppFooter />
               </section>
-            </MegaLinkContext.Provider>
+            </MegaLinkProvider>
 
             <Analytics />
           </SettingsProvider>

@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { IV_FLOORS } from '../data/ivFloor';
 import { RANKABLE_METRICS } from '../data/stat';
 
-import { useCandidate } from '../hooks/useCandidate';
+import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { useSettings } from '../hooks/useSettings';
 
 import { PencilIcon } from '@heroicons/react/solid';
@@ -66,6 +66,7 @@ export function StickySummary({
 
 export default function CandidateBuilderStickyHeader() {
   const { candidate } = useCandidate();
+  const ivs = useCandidateIVs();
   const { settings } = useSettings();
 
   const rankingMetric = RANKABLE_METRICS.find(
@@ -88,8 +89,7 @@ export default function CandidateBuilderStickyHeader() {
           <span className='inline-flex mr-2'>
             <SpeciesTypeIcons types={candidate.species.defaultForm.types} />
           </span>
-          {candidate.species.name}, {candidate.ivs.atk}-{candidate.ivs.def}-
-          {candidate.ivs.sta}
+          {candidate.species.name}, {ivs.atk}-{ivs.def}-{ivs.sta}
         </>
       }
       detail={

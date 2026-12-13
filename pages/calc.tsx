@@ -5,12 +5,10 @@ import React, {
   ReactNode,
   RefObject,
   memo,
-  useDeferredValue,
   useMemo,
   useRef,
   useEffect,
   useState,
-  useTransition,
 } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -63,7 +61,7 @@ import {
   getSpreads,
 } from '../lib/spreadCalc';
 import { packLinkState, unpackLinkState } from '../lib/linkState';
-import { RankedSpread } from '../lib/generateRankedSpreads';
+import { findSpread, RankedSpread } from '../lib/generateRankedSpreads';
 import { ivsKey } from '../lib/megaLeagueSpreads';
 import { formatValue } from '../utils/formatValue';
 import { RankedSpreadLevel } from '../components/RankedSpreadLevel';
@@ -402,12 +400,7 @@ function useSpreadCalc() {
     );
 
   const [editing, setEditing] = useState<number[] | 'new' | null>(null);
-  const [typedChecks, setTypedChecks] = useState<TypedIVs[]>([]);
   const [showsAllSetup, showAllSetup] = useState(false);
-  const [shownInFull, showInFull] = useState<readonly RankedSpread[] | null>(
-    null,
-  );
-  const [isShowingAll, startShowingAll] = useTransition();
   const [exploring, explore] = useState(false);
   const [pointedAt, pointAt] = useState<string | null>(null);
   const [editingMinimum, setEditingMinimum] = useState<number | 'new' | null>(
@@ -451,44 +444,6 @@ function useSpreadCalc() {
           ),
       ),
     [spreads, active, minimums],
-  );
-  const isCapped = matching.length > MAX_TABLE_ROWS && shownInFull !== matching;
-  const listed = useMemo(
-    () => (isCapped ? matching.slice(0, MAX_TABLE_ROWS) : matching),
-    [matching, isCapped],
-  );
-  const reached = (spread: RankedSpread, stat: MinimumStat['stat']) => {
-    const outcomes = [
-      ...active
-        .filter(({ criterion }) => chasedStat(criterion.chasing) === stat)
-        .map(({ result }) => result.meets(spread)),
-      ...minimums
-        .filter((minimum) => minimum.enabled && minimum.stat === stat)
-        .map((minimum) => meetsMinimum(minimum)(spread)),
-    ];
-    return outcomes.length > 0 ? outcomes.every(Boolean) : undefined;
-  };
-  const checks = typedChecks.map((typed) => {
-    const [atk, def, sta] = MINIMUM_STATS.map(({ key }) =>
-      typed[key].trim() === '' ? undefined : (Number(typed[key]) as IV),
-    );
-    const ivs = toIVs({ atk, def, sta });
-    const spread = spreads.find(
-      (other) => ivs && ivsKey(other.ivs) === ivsKey(ivs),
-    );
-    return {
-      typed,
-      ivs: ivs && ivsKey(ivs),
-      spread,
-      reached: spread && {
-        atk: reached(spread, 'atk'),
-        def: reached(spread, 'def'),
-        sta: reached(spread, 'sta'),
-      },
-    };
-  });
-  const hiddenFromList = useDeferredValue(
-    checks.flatMap(({ ivs, spread }) => (spread && ivs ? [ivs] : [])).join(),
   );
   const changeSetup = (changes: Partial<Choices>) =>
     setChoices({
@@ -595,9 +550,13 @@ function useSpreadCalc() {
       const bounds = counted.filter(
         ({ criterion }) => criterion.chasing !== 'survive',
       );
-      const reachingBounds = spreads.filter((spread) =>
-        bounds.every(({ result }) => result.meets(spread)),
-      );
+      const reachingBounds =
+        bounds.length > 0 &&
+        inCard.some(({ criterion }) => criterion.chasing === 'survive')
+          ? spreads.filter((spread) =>
+              bounds.every(({ result }) => result.meets(spread)),
+            )
+          : null;
 
       return {
         key,
@@ -605,16 +564,19 @@ function useSpreadCalc() {
         enabled,
         result: inCard[0].result,
         share: {
-          count: spreads.filter((spread) =>
-            counted.every(({ result }) => result.meets(spread)),
-          ).length,
+          count:
+            counted.length === 1
+              ? counted[0].result.target.spreadCount
+              : spreads.filter((spread) =>
+                  counted.every(({ result }) => result.meets(spread)),
+                ).length,
           total: spreads.length,
         },
         requirements: inCard.map((requirement) => ({
           ...requirement,
           coveredBy: coveredBy(requirement),
           limit:
-            requirement.criterion.chasing === 'survive' && bounds.length > 0
+            requirement.criterion.chasing === 'survive' && reachingBounds
               ? describeTarget(
                   'survive',
                   (
@@ -682,18 +644,8 @@ function useSpreadCalc() {
       enabled ? requirements.filter((one) => one.enabled).slice(0, 1) : [],
     ),
     matching,
-    checks: checks.every(({ ivs }) => ivs)
-      ? [
-          ...checks,
-          { typed: NO_IVS, ivs: null, spread: undefined, reached: undefined },
-        ]
-      : checks,
-    setCheck: (index: number, changes: Partial<TypedIVs> | null) =>
-      setTypedChecks([
-        ...typedChecks.slice(0, index),
-        ...(changes ? [{ ...(typedChecks[index] ?? NO_IVS), ...changes }] : []),
-        ...typedChecks.slice(index + 1),
-      ]),
+    active,
+    minimums,
     needs: tops.flatMap(({ name, top }) =>
       top ? [{ name, limit: top.limit, card: cardKeyOf(top) }] : [],
     ),
@@ -728,11 +680,6 @@ function useSpreadCalc() {
     ),
     showsAllSetup,
     showAllSetup,
-    isCapped,
-    listed,
-    hiddenFromList,
-    isShowingAll,
-    showAllSpreads: () => startShowingAll(() => showInFull(matching)),
     changeSetup,
     editing:
       editing === null
@@ -2170,6 +2117,7 @@ const OpponentForm: FC<{
 
           <SpeciesDropdown
             label='Pokémon'
+            listId='pokemon-list'
             value={opponent}
             onChange={(pokemon) =>
               onChangeAll((draft) => ({
@@ -2403,9 +2351,11 @@ const OpponentDialog: FC<{
       open={open}
       total={spreads.length}
       matches={
-        spreads.filter((spread) =>
-          requirements.every(({ result }) => result.meets(spread)),
-        ).length
+        requirements.length === 1
+          ? requirements[0].result.target.spreadCount
+          : spreads.filter((spread) =>
+              requirements.every(({ result }) => result.meets(spread)),
+            ).length
       }
       me={me}
       cp={cp}
@@ -2523,10 +2473,13 @@ const sameSims = (
   before.me === after.me &&
   sameTargets(before.targets, after.targets);
 
-const SpreadRow = memo<SimCellProps>(
-  function SpreadRow({ cp, me, spread, targets }) {
+const SpreadRow = memo<SimCellProps & { rowIndex?: number }>(
+  function SpreadRow({ cp, me, spread, targets, rowIndex }) {
     return (
-      <tr className='even:bg-gray-50 dark:even:bg-gray-700/30'>
+      <tr
+        aria-rowindex={rowIndex}
+        className='even:bg-gray-50 dark:even:bg-gray-700/30'
+      >
         <td className='py-1 pl-2 pr-4'>{spread.rank}</td>
         <td className='pr-4'>{ivsKey(spread.ivs)}</td>
         <SpreadCells spread={spread}>
@@ -2535,34 +2488,335 @@ const SpreadRow = memo<SimCellProps>(
       </tr>
     );
   },
-  (before, after) => before.spread === after.spread && sameSims(before, after),
+  (before, after) =>
+    before.spread === after.spread &&
+    before.rowIndex === after.rowIndex &&
+    sameSims(before, after),
 );
 
 type SpreadRowsProps = Omit<SimCellProps, 'spread'> & {
   spreads: readonly RankedSpread[];
-  hidden: string;
+  hidden: RankedSpread[];
+  firstRowIndex?: number;
 };
 
+const OVERSCAN = 16;
+
+// The table scrolls inside its panel on desktop and with the page on mobile.
+function useSpreadWindow(count: number) {
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [view, setView] = useState({
+    start: 0,
+    end: MAX_TABLE_ROWS,
+    height: 28,
+  });
+
+  useEffect(() => {
+    const rows = body.current;
+    const panel = rows?.closest('table')?.parentElement;
+    if (!rows || !panel || count <= MAX_TABLE_ROWS) return;
+
+    const measure = () => {
+      const row = rows.querySelector('tr:not([aria-hidden])');
+      if (!row) return;
+      const height = row.getBoundingClientRect().height;
+      if (!height) return;
+      const top = rows.getBoundingClientRect().top;
+      const box = panel.getBoundingClientRect();
+      const first = Math.floor((Math.max(0, box.top) - top) / height);
+      const last = Math.ceil(
+        (Math.min(window.innerHeight, box.bottom) - top) / height,
+      );
+      // Keep alternating row colours aligned when a spacer precedes the rows.
+      const offset = Math.min(first - OVERSCAN, count - 2 * OVERSCAN);
+      const start = offset > 0 ? offset - (offset % 2 === 0 ? 1 : 0) : 0;
+      const end = Math.min(
+        count,
+        Math.max(last + OVERSCAN, start + 2 * OVERSCAN),
+      );
+
+      setView((prev) =>
+        prev.start === start && prev.end === end && prev.height === height
+          ? prev
+          : { start, end, height },
+      );
+    };
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    panel.addEventListener('scroll', measure);
+    window.addEventListener('scroll', measure);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      panel.removeEventListener('scroll', measure);
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [count]);
+
+  const start = count <= MAX_TABLE_ROWS ? 0 : Math.min(view.start, count - 1);
+  const end = count <= MAX_TABLE_ROWS ? count : Math.min(view.end, count);
+  return { body, start, end, height: view.height };
+}
+
+function RowGap({ height }: { height: number }) {
+  if (!height) return null;
+  return (
+    <tr aria-hidden>
+      <td colSpan={TABLE_COLUMNS.length} style={{ height, padding: 0 }} />
+    </tr>
+  );
+}
+
 const SpreadRows = memo<SpreadRowsProps>(
-  function SpreadRows({ spreads, hidden, ...sims }) {
-    const hiddenKeys = new Set(hidden.split(','));
+  function SpreadRows({ spreads, hidden, firstRowIndex, ...sims }) {
+    const visible = useMemo(() => {
+      if (!hidden.length) return spreads;
+      return spreads.filter((spread) => !hidden.includes(spread));
+    }, [spreads, hidden]);
+    const { body, start, end, height } = useSpreadWindow(visible.length);
 
     return (
-      <>
-        {spreads
-          .map((spread) => ({ spread, key: ivsKey(spread.ivs) }))
-          .filter(({ key }) => !hiddenKeys.has(key))
-          .map(({ spread, key }) => (
-            <SpreadRow key={key} spread={spread} {...sims} />
-          ))}
-      </>
+      <tbody ref={body}>
+        <RowGap height={start * height} />
+        {visible.slice(start, end).map((spread, i) => (
+          <SpreadRow
+            key={ivsKey(spread.ivs)}
+            spread={spread}
+            rowIndex={firstRowIndex && firstRowIndex + start + i}
+            {...sims}
+          />
+        ))}
+        <RowGap height={(visible.length - end) * height} />
+      </tbody>
     );
   },
   (before, after) =>
     before.spreads === after.spreads &&
-    before.hidden === after.hidden &&
+    before.firstRowIndex === after.firstRowIndex &&
+    before.hidden.length === after.hidden.length &&
+    before.hidden.every((spread, i) => spread === after.hidden[i]) &&
     sameSims(before, after),
 );
+
+type SpreadTableProps = {
+  cp: LeagueCPCap;
+  me: Battler;
+  spreads: readonly RankedSpread[];
+  matching: readonly RankedSpread[];
+  active: Target[];
+  minimums: MinimumStat[];
+  simTargets: Target[];
+  targetCount: number;
+};
+
+function useTableRows({
+  spreads,
+  matching,
+  active,
+  minimums,
+}: SpreadTableProps) {
+  const [typedChecks, setTypedChecks] = useState<TypedIVs[]>([]);
+  const [shownInFull, showInFull] = useState<readonly RankedSpread[] | null>(
+    null,
+  );
+  const isCapped = matching.length > MAX_TABLE_ROWS && shownInFull !== matching;
+  const listed = useMemo(
+    () => (isCapped ? matching.slice(0, MAX_TABLE_ROWS) : matching),
+    [matching, isCapped],
+  );
+  const reached = (spread: RankedSpread, stat: MinimumStat['stat']) => {
+    const outcomes = [
+      ...active
+        .filter(({ criterion }) => chasedStat(criterion.chasing) === stat)
+        .map(({ result }) => result.meets(spread)),
+      ...minimums
+        .filter((minimum) => minimum.enabled && minimum.stat === stat)
+        .map((minimum) => meetsMinimum(minimum)(spread)),
+    ];
+    return outcomes.length > 0 ? outcomes.every(Boolean) : undefined;
+  };
+  const checks = typedChecks.map((typed) => {
+    const [atk, def, sta] = MINIMUM_STATS.map(({ key }) =>
+      typed[key].trim() === '' ? undefined : (Number(typed[key]) as IV),
+    );
+    const ivs = toIVs({ atk, def, sta });
+    const spread = ivs ? findSpread(spreads, ivs) : undefined;
+    return {
+      typed,
+      ivs: ivs && ivsKey(ivs),
+      spread,
+      reached: spread && {
+        atk: reached(spread, 'atk'),
+        def: reached(spread, 'def'),
+        sta: reached(spread, 'sta'),
+      },
+    };
+  });
+  const hiddenFromList: RankedSpread[] = [];
+  for (const { spread } of checks) {
+    if (spread && listed.includes(spread) && !hiddenFromList.includes(spread)) {
+      hiddenFromList.push(spread);
+    }
+  }
+  return {
+    checks: checks.every(({ ivs }) => ivs)
+      ? [
+          ...checks,
+          { typed: NO_IVS, ivs: null, spread: undefined, reached: undefined },
+        ]
+      : checks,
+    setCheck: (index: number, changes: Partial<TypedIVs> | null) =>
+      setTypedChecks([
+        ...typedChecks.slice(0, index),
+        ...(changes ? [{ ...(typedChecks[index] ?? NO_IVS), ...changes }] : []),
+        ...typedChecks.slice(index + 1),
+      ]),
+    isCapped,
+    listed,
+    hiddenFromList,
+    showAllSpreads: () => showInFull(matching),
+  };
+}
+
+function SpreadTable(props: SpreadTableProps) {
+  const { cp, me, spreads, matching, simTargets, targetCount } = props;
+  const { checks, setCheck, listed, hiddenFromList, isCapped, showAllSpreads } =
+    useTableRows(props);
+  const resultCount = listed.length - hiddenFromList.length;
+  const windowed = resultCount > MAX_TABLE_ROWS;
+  return (
+    <>
+      <div className='flex items-baseline pb-2 mb-2 border-b border-gray-100 dark:border-gray-700'>
+        <h2 className={HEADING}>{spreadCount(matching.length)}</h2>
+        <span className={`ml-1.5 ${FIELD_LABEL}`}>
+          of {spreads.length}{' '}
+          {targetCount === 0
+            ? 'with no targets switched on'
+            : targetCount === 1
+            ? 'hit this target'
+            : `hit all ${targetCount} targets`}
+          {isCapped && ` · top ${MAX_TABLE_ROWS} shown`}
+        </span>
+      </div>
+
+      {matching.length === 0 && (
+        <p className='mb-2 text-sm'>
+          No spread hits every target at once. Lower one of them.
+        </p>
+      )}
+
+      <div className='relative px-4 -mx-4 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] lg:scroll-fade lg:[--scroll-fade-top-size:0px]'>
+        <table
+          aria-rowcount={windowed ? 1 + checks.length + resultCount : undefined}
+          className='w-full min-w-[44.25rem] text-sm text-left table-fixed tabular-nums whitespace-nowrap'
+        >
+          <thead>
+            <tr>
+              {TABLE_COLUMNS.map(({ heading, width }) => (
+                <th
+                  key={heading}
+                  scope='col'
+                  className={`py-1 pr-4 bg-white first:pl-2 dark:bg-gray-800 lg:sticky lg:top-0 lg:z-[1] ${width}`}
+                >
+                  {heading !== SIM_HEADING || simTargets.length > 0
+                    ? heading
+                    : null}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {checks.map(({ typed, ivs, spread, reached }, index) => (
+              <tr
+                key={index}
+                className='border-b border-white bg-blue-50 dark:border-gray-800 dark:bg-blue-900/40'
+              >
+                <td className='py-1 pl-2 pr-4'>{spread?.rank ?? '–'}</td>
+                <td className='pr-4'>
+                  <span
+                    role='group'
+                    aria-label='Check a spread by its IVs'
+                    className='relative inline-flex items-center gap-0.5 w-28 h-[1.625rem] align-middle [contain:layout_size] focus-within:z-[2]'
+                  >
+                    {MINIMUM_STATS.map(({ key, name }) => (
+                      <input
+                        key={key}
+                        type='text'
+                        inputMode='numeric'
+                        maxLength={2}
+                        aria-label={`${name} IV`}
+                        placeholder={{ atk: 'Atk', def: 'Def', sta: 'HP' }[key]}
+                        value={typed[key]}
+                        onChange={(evt) =>
+                          setCheck(index, { [key]: evt.target.value })
+                        }
+                        className='w-7 px-0 py-0.5 text-sm text-center rounded form-input placeholder:text-xs focus-ring focus:relative focus:z-[2] ring-offset-white dark:ring-offset-gray-800'
+                      />
+                    ))}
+                    <button
+                      type='button'
+                      onClick={() => setCheck(index, null)}
+                      className={`p-0.5 ml-0.5 text-gray-500 rounded dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 focus-visible-ring focus-visible:relative focus-visible:z-[2] ${
+                        typed === NO_IVS ? 'invisible' : ''
+                      }`}
+                    >
+                      <span className='sr-only'>
+                        Remove {ivs ?? 'this check'}
+                      </span>
+                      <XIcon className='w-4 h-4' aria-hidden />
+                    </button>
+                  </span>
+                </td>
+                {spread ? (
+                  <SpreadCells spread={spread} reached={reached}>
+                    <SimCell
+                      cp={cp}
+                      me={me}
+                      spread={spread}
+                      targets={simTargets}
+                    />
+                  </SpreadCells>
+                ) : (
+                  <td colSpan={7} className={`pr-4 ${FIELD_LABEL}`}>
+                    {ivs && `${ivs} isn't possible with this IV floor`}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+
+          <SpreadRows
+            cp={cp}
+            me={me}
+            spreads={listed}
+            hidden={hiddenFromList}
+            firstRowIndex={windowed ? checks.length + 2 : undefined}
+            targets={simTargets}
+          />
+          {isCapped && (
+            <tbody>
+              <tr>
+                <td colSpan={TABLE_COLUMNS.length} className='pt-2 pl-2'>
+                  <button
+                    type='button'
+                    onClick={showAllSpreads}
+                    className={SIM_LINK}
+                  >
+                    Show all {matching.length}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          )}
+        </table>
+      </div>
+    </>
+  );
+}
 
 const SpreadCalcPage: FC = () => {
   const {
@@ -2574,15 +2828,10 @@ const SpreadCalcPage: FC = () => {
     spreads,
     simTargets,
     matching,
-    checks,
-    setCheck,
+    active,
+    minimums,
     showsAllSetup,
     showAllSetup,
-    isCapped,
-    listed,
-    hiddenFromList,
-    isShowingAll,
-    showAllSpreads,
     needs,
     pointedAt,
     pointAt,
@@ -2799,133 +3048,16 @@ const SpreadCalcPage: FC = () => {
         </section>
 
         <section className={`${CARD} p-4 fields-inset`}>
-          <div className='flex items-baseline pb-2 mb-2 border-b border-gray-100 dark:border-gray-700'>
-            <h2 className={HEADING}>{spreadCount(matching.length)}</h2>
-            <span className={`ml-1.5 ${FIELD_LABEL}`}>
-              of {spreads.length}{' '}
-              {targetCount === 0
-                ? 'with no targets switched on'
-                : targetCount === 1
-                ? 'hit this target'
-                : `hit all ${targetCount} targets`}
-              {isCapped && ` · top ${MAX_TABLE_ROWS} shown`}
-            </span>
-          </div>
-
-          {matching.length === 0 && (
-            <p className='mb-2 text-sm'>
-              No spread hits every target at once. Lower one of them.
-            </p>
-          )}
-
-          <div className='relative px-4 -mx-4 overflow-x-auto lg:overflow-y-auto lg:max-h-[60vh] lg:scroll-fade lg:[--scroll-fade-top-size:0px]'>
-            <table className='w-full min-w-[44.25rem] text-sm text-left table-fixed tabular-nums whitespace-nowrap'>
-              <thead>
-                <tr>
-                  {TABLE_COLUMNS.map(({ heading, width }) => (
-                    <th
-                      key={heading}
-                      scope='col'
-                      className={`py-1 pr-4 bg-white first:pl-2 dark:bg-gray-800 lg:sticky lg:top-0 lg:z-[1] ${width}`}
-                    >
-                      {heading !== SIM_HEADING || simTargets.length > 0
-                        ? heading
-                        : null}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {checks.map(({ typed, ivs, spread, reached }, index) => (
-                  <tr
-                    key={index}
-                    className='border-b border-white bg-blue-50 dark:border-gray-800 dark:bg-blue-900/40'
-                  >
-                    <td className='py-1 pl-2 pr-4'>{spread?.rank ?? '–'}</td>
-                    <td className='pr-4'>
-                      <span
-                        role='group'
-                        aria-label='Check a spread by its IVs'
-                        className='relative inline-flex items-center gap-0.5 w-28 h-[1.625rem] align-middle [contain:layout_size] focus-within:z-[2]'
-                      >
-                        {MINIMUM_STATS.map(({ key, name }) => (
-                          <input
-                            key={key}
-                            type='text'
-                            inputMode='numeric'
-                            maxLength={2}
-                            aria-label={`${name} IV`}
-                            placeholder={
-                              { atk: 'Atk', def: 'Def', sta: 'HP' }[key]
-                            }
-                            value={typed[key]}
-                            onChange={(evt) =>
-                              setCheck(index, { [key]: evt.target.value })
-                            }
-                            className='w-7 px-0 py-0.5 text-sm text-center rounded form-input placeholder:text-xs focus-ring focus:relative focus:z-[2] ring-offset-white dark:ring-offset-gray-800'
-                          />
-                        ))}
-                        <button
-                          type='button'
-                          onClick={() => setCheck(index, null)}
-                          className={`p-0.5 ml-0.5 text-gray-500 rounded dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 focus-visible-ring focus-visible:relative focus-visible:z-[2] ${
-                            typed === NO_IVS ? 'invisible' : ''
-                          }`}
-                        >
-                          <span className='sr-only'>
-                            Remove {ivs ?? 'this check'}
-                          </span>
-                          <XIcon className='w-4 h-4' aria-hidden />
-                        </button>
-                      </span>
-                    </td>
-                    {spread ? (
-                      <SpreadCells spread={spread} reached={reached}>
-                        <SimCell
-                          cp={cp}
-                          me={me}
-                          spread={spread}
-                          targets={simTargets}
-                        />
-                      </SpreadCells>
-                    ) : (
-                      <td colSpan={7} className={`pr-4 ${FIELD_LABEL}`}>
-                        {ivs && `${ivs} isn't possible with this IV floor`}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-
-              <tbody>
-                <SpreadRows
-                  cp={cp}
-                  me={me}
-                  spreads={listed}
-                  hidden={hiddenFromList}
-                  targets={simTargets}
-                />
-                {isCapped && (
-                  <tr>
-                    <td colSpan={TABLE_COLUMNS.length} className='pt-2 pl-2'>
-                      <button
-                        type='button'
-                        onClick={showAllSpreads}
-                        disabled={isShowingAll}
-                        className={SIM_LINK}
-                      >
-                        {isShowingAll
-                          ? 'Showing…'
-                          : `Show all ${matching.length}`}
-                      </button>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
+          <SpreadTable
+            cp={cp}
+            me={me}
+            spreads={spreads}
+            matching={matching}
+            active={active}
+            minimums={minimums}
+            simTargets={simTargets}
+            targetCount={targetCount}
+          />
           {customGroup && matching.length > 0 && (
             <div className='flex pt-3 mt-3 border-t border-gray-100 dark:border-gray-700'>
               <CopyCustomGroup group={customGroup} />

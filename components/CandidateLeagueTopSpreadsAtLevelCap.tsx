@@ -1,6 +1,6 @@
 import React, { FC, ReactChild, UIEvent, memo, useMemo, useState } from 'react';
-import { RankedSpread } from '../lib/generateRankedSpreads';
-import { useCandidate } from '../hooks/useCandidate';
+import { findSpread, RankedSpread } from '../lib/generateRankedSpreads';
+import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { RankableMetric } from '../data/stat';
 import { LevelCapNumber } from '../data/levelCap';
 import { Pokemon } from '../data/pokedex';
@@ -42,16 +42,15 @@ const ivsKey = (spread: RankedSpread) =>
   `${spread.ivs.atk}-${spread.ivs.def}-${spread.ivs.sta}`;
 
 function useDisplayedSpreads(showAll: boolean) {
-  const { candidate } = useCandidate();
+  const ivs = useCandidateIVs();
   const rankedSpreads = useRankedSpreads();
-
-  const candidateKey = `${candidate.ivs.atk}-${candidate.ivs.def}-${candidate.ivs.sta}`;
+  const candidateSpread = useMemo(
+    () => findSpread(rankedSpreads, ivs),
+    [rankedSpreads, ivs],
+  );
 
   return {
-    candidateKey,
-    candidateSpread: rankedSpreads.find(
-      (spread) => ivsKey(spread) === candidateKey,
-    ),
+    candidateSpread,
     spreads: showAll ? rankedSpreads : rankedSpreads.slice(0, TOP_ROW_COUNT),
     total: rankedSpreads.length,
   };
@@ -330,8 +329,7 @@ function SpreadsTable({
   levelCap: LevelCapNumber;
   species: Pokemon;
 }) {
-  const { candidateKey, candidateSpread, spreads } =
-    useDisplayedSpreads(showAll);
+  const { candidateSpread, spreads } = useDisplayedSpreads(showAll);
   const otherForm = useOtherFormSpreads(levelCap, species);
   const rowSize = otherForm ? ROW_SIZES.withOtherForm : ROW_SIZES.oneLine;
   const { start, end, rowHeight, onScroll } = useVisibleRows(
@@ -373,7 +371,7 @@ function SpreadsTable({
           {candidateSpread && (
             <SpreadRow
               spread={candidateSpread}
-              otherFormSpread={otherForm?.byIvs.get(candidateKey)}
+              otherFormSpread={otherForm?.byIvs.get(ivsKey(candidateSpread))}
               pinned
               isCandidate
               columns={columns}
@@ -389,7 +387,7 @@ function SpreadsTable({
               spread={spread}
               otherFormSpread={otherForm?.byIvs.get(ivsKey(spread))}
               pinned={false}
-              isCandidate={ivsKey(spread) === candidateKey}
+              isCandidate={spread === candidateSpread}
               columns={columns}
               rankingMetric={candidate.rankingMetric}
             />
