@@ -1,21 +1,17 @@
 import { createContext, useContext } from 'react';
 
 import { League } from '../../data/league';
-import { LevelCap } from '../../data/levelCap';
-import { Pokemon } from '../../data/pokedex';
-import { useCollapsedState } from './Provider';
+import { useCollapsedState, useLeagueRankings } from './Provider';
 
 export { Provider } from './Provider';
 
-export const Context = createContext<{
-  league: League;
-  setInspectedLevelCap: (levelCap: LevelCap | null, species?: Pokemon) => void;
-  inspectedLevelCap: LevelCap | null;
-  inspectedSpecies: Pokemon | null;
-  showAllSpreads: boolean;
-  setShowAllSpreads: (showAll: boolean) => void;
-  collapsed: ReturnType<typeof useCollapsedState>;
-} | null>(null);
+export const Context = createContext<
+  | (ReturnType<typeof useLeagueRankings> & {
+      league: League;
+      collapsed: ReturnType<typeof useCollapsedState>;
+    })
+  | null
+>(null);
 
 export function useLeague() {
   const value = useContext(Context);

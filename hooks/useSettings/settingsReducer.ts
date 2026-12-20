@@ -2,14 +2,13 @@ import { Dispatch as ReactDispatch } from 'react';
 import { Settings } from '.';
 
 import { LeagueKey } from '../../data/league';
-import { LevelCapNumber } from '../../data/levelCap';
 import { OutputDataKey } from '../../data/outputData';
 import { ActionMap } from '../../utils/actionMap';
 
 export enum SettingsActionTypes {
   League,
   LeagueOrder,
-  LevelCap,
+  Level51,
   OutputData,
   Speculative,
   ImpossibleFloors,
@@ -21,10 +20,7 @@ export enum SettingsActionTypes {
 type PayloadTypes = {
   [SettingsActionTypes.League]: { key: LeagueKey; value: boolean };
   [SettingsActionTypes.LeagueOrder]: LeagueKey[];
-  [SettingsActionTypes.LevelCap]: {
-    key: LevelCapNumber;
-    value: boolean;
-  };
+  [SettingsActionTypes.Level51]: Settings['level51'];
   [SettingsActionTypes.OutputData]: {
     key: OutputDataKey;
     value: boolean;
@@ -56,14 +52,8 @@ export function settingsReducer(state: Settings, action: Action): Settings {
         leagueOrder: action.payload,
       };
     }
-    case SettingsActionTypes.LevelCap: {
-      return {
-        ...state,
-        levelCaps: {
-          ...state.levelCaps,
-          [action.payload.key]: action.payload.value,
-        },
-      };
+    case SettingsActionTypes.Level51: {
+      return { ...state, level51: action.payload };
     }
     case SettingsActionTypes.OutputData: {
       return {

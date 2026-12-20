@@ -1,9 +1,10 @@
 import { deepStrictEqual } from 'assert';
 
+import { LEVEL_CAPS } from '../../data/levelCap';
 import { POKEDEX, getPokemonByID } from '../../data/pokedex';
 import { RANKABLE_METRICS } from '../../data/stat';
 import {
-  createSpreadRanker,
+  createCandidateRankers,
   generateRankedSpreads,
   getTopSpreads,
   findSpread,
@@ -66,6 +67,40 @@ for (const seen of [
   if ('hp' in seen) deepStrictEqual(spread.stats.sta, seen.hp);
 }
 
+deepStrictEqual(
+  LEVEL_CAPS.map(({ level }) => level),
+  [50, 51],
+);
+const azumarill = getPokemonByID('azumarill');
+if (!azumarill) throw new Error('Missing Azumarill');
+const master = {
+  pokemon: azumarill,
+  floor: 0,
+  maxCP: 10000,
+  minLevel: 1,
+  rankingMetric: 'product',
+} as const;
+const perfect = { atk: 15, def: 15, sta: 15 } as const;
+const smart = createCandidateRankers(master, 'smart');
+deepStrictEqual(smart[50](perfect)?.rank, 1);
+deepStrictEqual(smart[51]?.(perfect)?.rank, 1);
+const off = createCandidateRankers(master, 'off');
+deepStrictEqual(off[50](perfect)?.rank, 1);
+deepStrictEqual(off[51], undefined);
+
+const attack = { ...master, rankingMetric: 'atk' } as const;
+deepStrictEqual(createCandidateRankers(attack, 'smart')[51], undefined);
+deepStrictEqual(createCandidateRankers(attack, 'on')[51]?.(perfect)?.level, 51);
+deepStrictEqual(
+  createCandidateRankers({ ...attack, minLevel: 51 }, 'smart')[51]?.(perfect)
+    ?.rank,
+  1,
+);
+deepStrictEqual(
+  createCandidateRankers({ ...master, maxCP: 500 }, 'smart')[51],
+  undefined,
+);
+
 let checked = 0;
 for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
   for (const maxCP of [500, 1500, 2500, 10000] as const) {
@@ -82,7 +117,12 @@ for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
     );
     for (let index = 0; index < RANKABLE_METRICS.length; index++) {
       const rankingMetric = RANKABLE_METRICS[index].key;
-      const rankSpread = createSpreadRanker({ ...options, rankingMetric });
+      const rankers = createCandidateRankers(
+        { ...options, rankingMetric },
+        'on',
+      );
+      const rankSpread = rankers[51];
+      if (!rankSpread) throw new Error('Always on must include level 51');
       const spreads = generateRankedSpreads({ ...options, rankingMetric });
       deepStrictEqual(tops[index]?.ivs, spreads[0]?.ivs);
       for (let i = 0; i < spreads.length; i += 97) {
@@ -90,7 +130,6 @@ for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
         checked++;
       }
       deepStrictEqual(rankSpread({ atk: 0, def: 0, sta: 0 }), undefined);
-      const perfect = { atk: 15, def: 15, sta: 15 } as const;
       deepStrictEqual(rankSpread(perfect), findSpread(spreads, perfect));
     }
   }

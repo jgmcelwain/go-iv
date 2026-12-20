@@ -7,7 +7,7 @@ import { Settings } from '.';
 const defaultSettings: Settings = {
   leagues: { great: true, ultra: true, master: true, little: false },
   leagueOrder: ['great', 'ultra', 'master', 'little'],
-  levelCaps: { 40: false, 41: false, 50: true, 51: true },
+  level51: 'smart',
   outputData: {
     level: true,
     rank: true,
@@ -26,28 +26,27 @@ const defaultSettings: Settings = {
   mobileLayout: 'list',
 };
 
-export function getInitialSettings(ctx: NextPageContext) {
+export function getInitialSettings(ctx: NextPageContext): Settings {
   try {
-    const cookies = parseCookies(ctx);
+    const { settings } = parseCookies(ctx);
+    if (!settings) return defaultSettings;
 
-    if (!cookies.settings) {
-      throw new Error('No settings cookie');
+    const { levelCaps, level51, ...saved } = JSON.parse(
+      settings,
+    ) as Partial<Settings> & {
+      levelCaps?: { 51?: boolean };
+    };
+    const legacy = levelCaps?.[51];
+    let mode = defaultSettings.level51;
+    if (typeof legacy === 'boolean') mode = legacy ? 'on' : 'off';
+    if (level51 === 'on' || level51 === 'off' || level51 === 'smart') {
+      mode = level51;
     }
-
-    let parsed: Settings | undefined;
-    try {
-      parsed = JSON.parse(cookies.settings) as Settings;
-    } catch (err) {
-      parsed = undefined;
-    }
-
     return {
       ...defaultSettings,
-      ...parsed,
-      outputData: {
-        ...defaultSettings.outputData,
-        ...(parsed ?? {}).outputData,
-      },
+      ...saved,
+      level51: mode,
+      outputData: { ...defaultSettings.outputData, ...saved.outputData },
     };
   } catch (err) {
     return defaultSettings;

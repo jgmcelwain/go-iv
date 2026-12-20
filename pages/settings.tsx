@@ -1,16 +1,24 @@
 import React, { FC } from 'react';
 
 import { LEAGUES } from '../data/league';
-import { LEVEL_CAPS } from '../data/levelCap';
+import { LEVEL_CAPS, Level51Mode } from '../data/levelCap';
 import { OUTPUT_DATA } from '../data/outputData';
 
 import { useSettings, SettingsActionTypes } from '../hooks/useSettings';
 
 import Head from 'next/head';
+import { RadioGroup } from '@headlessui/react';
+import { SEGMENTS, segmentStyle } from '../components/segmentStyles';
 import SettingsSection from '../components/SettingsSection';
 import SettingsSectionItem from '../components/SettingsSectionItem';
 import SettingsSectionItemToggle from '../components/SettingsSectionItemToggle';
 import SettingsSectionItemLeaguePosition from '../components/SettingsSectionItemLeaguePosition';
+
+const LEVEL_CAP_OPTIONS = [
+  { value: 'on', label: 'Always on' },
+  { value: 'smart', label: 'Smart enable' },
+  { value: 'off', label: 'Always off' },
+] as const;
 
 const SettingsPage: FC = () => {
   const { settings, dispatch } = useSettings();
@@ -75,21 +83,56 @@ const SettingsPage: FC = () => {
       </SettingsSection>
 
       <SettingsSection id='level-caps' title='Level Caps'>
-        {LEVEL_CAPS.map((levelCap) => (
-          <SettingsSectionItem key={levelCap.name}>
-            <SettingsSectionItemToggle
-              onInput={(value) =>
-                dispatch({
-                  type: SettingsActionTypes.LevelCap,
-                  payload: { key: levelCap.level, value },
-                })
-              }
-              value={settings.levelCaps[levelCap.level]}
-              label={levelCap.name}
-              description={levelCap.description}
-            />
-          </SettingsSectionItem>
-        ))}
+        {LEVEL_CAPS.map(({ level, name, description }) => {
+          const fixed = level === 50;
+          const options = LEVEL_CAP_OPTIONS.filter(
+            ({ value }) => !fixed || value === 'on',
+          );
+          return (
+            <SettingsSectionItem key={level}>
+              <RadioGroup
+                className='w-full'
+                disabled={fixed}
+                value={fixed ? 'on' : settings.level51}
+                onChange={(payload: Level51Mode) =>
+                  dispatch({ type: SettingsActionTypes.Level51, payload })
+                }
+              >
+                <div className='flex flex-wrap items-center justify-between gap-3'>
+                  <RadioGroup.Label as='div'>
+                    <p className='font-semibold'>{name}</p>
+                    <p className='text-sm text-gray-500 dark:text-gray-400'>
+                      {description}
+                    </p>
+                  </RadioGroup.Label>
+                  <div
+                    className={`${SEGMENTS} ${
+                      fixed
+                        ? 'min-w-[6rem]'
+                        : 'w-full sm:w-auto lg:w-full xl:w-auto'
+                    }`}
+                  >
+                    {options.map(({ value, label }) => (
+                      <RadioGroup.Option
+                        key={value}
+                        value={value}
+                        className={({ checked }) => segmentStyle(checked)}
+                      >
+                        {label}
+                      </RadioGroup.Option>
+                    ))}
+                  </div>
+                </div>
+                {!fixed && (
+                  <RadioGroup.Description className='mt-3 text-sm text-gray-500 dark:text-gray-400'>
+                    Smart enable shows Level 51 only when at least one IV spread
+                    ranks differently than at Level 50.
+                  </RadioGroup.Description>
+                )}
+              </RadioGroup>
+            </SettingsSectionItem>
+          );
+        })}
       </SettingsSection>
 
       <SettingsSection id='displayed-fields' title='Output Fields'>
