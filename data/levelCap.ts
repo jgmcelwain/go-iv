@@ -1,4 +1,5 @@
-export type LevelCapNumber = 40 | 41 | 50 | 51;
+export type LevelCapNumber = 50 | 51;
+export type Level51Mode = 'on' | 'smart' | 'off';
 
 export type LevelCap = {
   level: LevelCapNumber;
@@ -7,8 +8,6 @@ export type LevelCap = {
 };
 
 export const LEVEL_CAPS: LevelCap[] = [
-  { level: 40, name: 'Level 40', description: 'Regular Candy' },
-  { level: 41, name: 'Level 41', description: 'Regular Candy + Best Buddy' },
   { level: 50, name: 'Level 50', description: 'Candy XL' },
   {
     level: 51,

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import { LeagueKey } from '../../data/league';
-import { LevelCapNumber } from '../../data/levelCap';
+import { Level51Mode } from '../../data/levelCap';
 import { OutputDataKey } from '../../data/outputData';
 import { Dispatch } from './settingsReducer';
 
@@ -17,7 +17,7 @@ export const Context = createContext<{
 export type Settings = {
   leagues: { [key in LeagueKey]: boolean };
   leagueOrder: LeagueKey[];
-  levelCaps: { [key in LevelCapNumber]: boolean };
+  level51: Level51Mode;
   outputData: { [key in OutputDataKey]: boolean };
   showSpeculative: boolean;
   allowImpossibleFloors: boolean;

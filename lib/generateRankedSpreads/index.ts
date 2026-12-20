@@ -1,5 +1,5 @@
 import { LeagueCPCap } from '../../data/league';
-import { LevelCapNumber } from '../../data/levelCap';
+import { Level51Mode, LevelCapNumber } from '../../data/levelCap';
 import { IVFloor } from '../../data/ivFloor';
 import { Pokemon, PokemonIVs, PokemonStats } from '../../data/pokedex';
 
@@ -165,7 +165,7 @@ export function generateRankedSpreads(options: RankingOptions) {
   });
 }
 
-export function createSpreadRanker(options: RankingOptions) {
+function createSpreadRanker(options: RankingOptions) {
   const { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric } = options;
   const scores = new Float64Array((16 - floor) ** 3);
   let count = 0;
@@ -177,7 +177,7 @@ export function createSpreadRanker(options: RankingOptions) {
     rankOne = pickTop(rankOne, spread, rankingMetric, score);
   });
 
-  return (ivs: PokemonIVs) => {
+  const rankSpread = (ivs: PokemonIVs) => {
     if (
       !rankOne ||
       ![ivs.atk, ivs.def, ivs.sta].every(
@@ -195,6 +195,49 @@ export function createSpreadRanker(options: RankingOptions) {
     }
     return toRankedSpread(target, rank, rankOne);
   };
+
+  return { rankSpread, scores: scores.subarray(0, count) };
+}
+
+function ranksDiffer(at50: Float64Array, at51: Float64Array) {
+  // Raising the cap can only add eligible spreads. Equal counts mean the
+  // scores are in the same IV order, even with a minimum level.
+  if (at50.length !== at51.length) return true;
+  if (at50.every((score, i) => score === at51[i])) return false;
+
+  const orderChanged = (a: number, b: number) =>
+    Math.sign(at50[a] - at50[b]) !== Math.sign(at51[a] - at51[b]);
+
+  // A single inversion or broken tie proves a change without sorting.
+  for (const fraction of [1 / 2, 1 / 3, 2 / 3]) {
+    const pivot = Math.floor(at50.length * fraction);
+    for (let i = 0; i < at50.length; i++) {
+      if (orderChanged(i, pivot)) return true;
+    }
+  }
+
+  const order = Array.from(at50.keys()).sort((a, b) => at50[b] - at50[a]);
+  return order.some((index, i) => i > 0 && orderChanged(index, order[i - 1]));
+}
+
+export function createCandidateRankers(
+  options: Omit<RankingOptions, 'maxLevel'>,
+  mode: Level51Mode,
+) {
+  const at50 = createSpreadRanker({ ...options, maxLevel: 50 });
+  const only50 = { 50: at50.rankSpread, 51: undefined };
+  if (mode === 'off') return only50;
+  if (mode === 'smart') {
+    // The lowest IVs reach the highest level under the league's CP cap.
+    const { pokemon, floor, maxCP } = options;
+    const lowest = { atk: floor, def: floor, sta: floor };
+    if (getMaximizedStats(pokemon, lowest, maxCP, 51).level <= 50)
+      return only50;
+  }
+
+  const at51 = createSpreadRanker({ ...options, maxLevel: 51 });
+  if (mode === 'smart' && !ranksDiffer(at50.scores, at51.scores)) return only50;
+  return { 50: at50.rankSpread, 51: at51.rankSpread };
 }
 
 const CACHE_LIMIT = 6;

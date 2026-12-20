@@ -17,7 +17,6 @@ import { useRouter } from 'next/router';
 import { IV, MAX_IV } from '../../data/iv';
 import { LEVEL_CAPS, LevelCapNumber } from '../../data/levelCap';
 import { Pokemon, PokemonID, PokemonIVs } from '../../data/pokedex';
-import { Settings } from '../../hooks/useSettings';
 import { RANKABLE_METRICS, RankableMetric } from '../../data/stat';
 import { usePokedex } from '../../hooks/usePokedex';
 import { useScrolledSideways } from '../../hooks/useScrolledSideways';
@@ -78,11 +77,6 @@ const DEFAULT_IVS = '0-13-9';
 const SORTS = ['combined', 'great', 'ultra'] as const;
 type Sort = (typeof SORTS)[number];
 
-function defaultLevelCap(levelCaps: Settings['levelCaps']): LevelCapNumber {
-  const preferred: LevelCapNumber[] = [50, 40, 51, 41];
-  return preferred.find((level) => levelCaps[level]) ?? 50;
-}
-
 function parseIVs(value: string, floor: number): PokemonIVs {
   const [atk, def, sta] = value.split('-').map((part) => {
     const iv = parseInt(part, 10);
@@ -105,6 +99,7 @@ function useMegaReference(savedChoices: Choices) {
   const [id, atk, def, sta, metric] = (router.query.spread ?? []) as string[];
   const [choices, setChoices] = useState<Choices>({
     ...savedChoices,
+    cap: savedChoices.cap === '51' ? '51' : '50',
     ...(id && { pokemon: id }),
     ...(atk && { ivs: [atk, def, sta].join('-') }),
     ...(metric && { metric }),
@@ -140,9 +135,7 @@ function useMegaReference(savedChoices: Choices) {
   const rankingMetric: RankableMetric =
     RANKABLE_METRICS.find((metric) => metric.key === param('metric'))?.key ??
     'product';
-  const levelCap =
-    LEVEL_CAPS.find((cap) => String(cap.level) === param('cap'))?.level ??
-    defaultLevelCap(settings.levelCaps);
+  const levelCap = Number(param('cap')) as LevelCapNumber;
   const sort: Sort = SORTS.find((key) => key === param('sort')) ?? 'combined';
   const ivFloor = pokemon.floor ?? 0;
   const ivs = parseIVs(param('ivs') ?? DEFAULT_IVS, ivFloor);

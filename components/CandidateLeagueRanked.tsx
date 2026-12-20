@@ -7,14 +7,13 @@ import { useCandidate } from '../hooks/useCandidate';
 
 import * as CandidateLeagueTableCells from './CandidateLeagueTableCells';
 import CandidateLeagueRankedAtLevelCap from './CandidateLeagueRankedAtLevelCap';
-import { usePokedex } from '../hooks/usePokedex';
+import { useLeague } from '../hooks/useLeague';
 import { useScrolledSideways } from '../hooks/useScrolledSideways';
 
 const CandidateLeagueRanked: FC = () => {
   const { candidate } = useCandidate();
   const { settings } = useSettings();
-  const pokedex = usePokedex();
-  const forms = candidate.species.forms.filter((form) => pokedex.byId(form.id));
+  const { rankers } = useLeague();
   const hasForms = candidate.species.forms.length > 1;
   const [scrolledSideways, trackSidewaysScroll] = useScrolledSideways();
   const sticky = CandidateLeagueTableCells.stickyColumns(
@@ -97,7 +96,10 @@ const CandidateLeagueRanked: FC = () => {
         </thead>
 
         {LEVEL_CAPS.map((levelCap) => {
-          if (!settings.levelCaps[levelCap.level]) return null;
+          const forms = Array.from(rankers).filter(
+            ([, rank]) => rank[levelCap.level],
+          );
+          if (!forms.length) return null;
           return (
             <tbody
               key={levelCap.level}
@@ -107,7 +109,7 @@ const CandidateLeagueRanked: FC = () => {
                   : undefined
               }
             >
-              {forms.map((species) => (
+              {forms.map(([species]) => (
                 <CandidateLeagueRankedAtLevelCap
                   key={species.id}
                   levelCap={levelCap}

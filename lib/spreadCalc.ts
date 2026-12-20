@@ -121,14 +121,12 @@ function getPvPokeDefaultIVs(
   pokemon: Pokemon,
   shadow: boolean,
   maxCP: LeagueCPCap,
-  maxLevel: LevelCapNumber,
 ): PokemonIVs | null {
   const moveset = MOVESETS[pokemon.id];
   const byLeague = (shadow && moveset?.shadowDefaultIVs) || moveset?.defaultIVs;
   if (!byLeague) return null;
 
-  const [atk, def, sta] = (maxLevel <= 41 && byLeague[`cp${maxCP}l40`]) ||
-    byLeague[`cp${maxCP}`] || [15, 15, 15];
+  const [atk, def, sta] = byLeague[`cp${maxCP}`] || [15, 15, 15];
   return { atk, def, sta };
 }
 
@@ -138,7 +136,7 @@ export function getIVPresets(
   maxCP: LeagueCPCap,
   maxLevel: LevelCapNumber,
 ) {
-  const pvpokeDefault = getPvPokeDefaultIVs(pokemon, shadow, maxCP, maxLevel);
+  const pvpokeDefault = getPvPokeDefaultIVs(pokemon, shadow, maxCP);
   const tops = getTopSpreads(
     { pokemon, floor: pokemon.floor ?? 0, maxCP, maxLevel, minLevel: 1 },
     IV_PRESETS.map(({ rankingMetric }) => rankingMetric),

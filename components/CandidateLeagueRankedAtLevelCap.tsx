@@ -4,9 +4,8 @@ import { getRankedSpreadColors } from '../utils/getRankColors';
 
 import { xlCount } from '../lib/xlCount';
 import { useSettings } from '../hooks/useSettings';
-import { useCandidate } from '../hooks/useCandidate';
+import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { useLeague } from '../hooks/useLeague';
-import { useCandidateSpreadAtLevelCap } from '../hooks/useRankedSpreads/useSpreadsAtLevelCap';
 import { formatValue } from '../utils/formatValue';
 
 import { IV_FLOORS } from '../data/ivFloor';
@@ -22,13 +21,11 @@ const CandidateLeagueRankedAtLevelCap: FC<{
   levelCap: LevelCap;
   species: Pokemon;
 }> = ({ levelCap, species }) => {
-  const { league, setInspectedLevelCap } = useLeague();
+  const { league, setInspectedLevelCap, rankers } = useLeague();
   const { candidate } = useCandidate();
   const { settings } = useSettings();
-  const candidateAtLevel = useCandidateSpreadAtLevelCap(
-    levelCap.level,
-    species,
-  );
+  const ivs = useCandidateIVs();
+  const candidateAtLevel = rankers.get(species)?.[levelCap.level]?.(ivs);
   const hasForms = candidate.species.forms.length > 1;
   const sticky = CandidateLeagueTableCells.stickyColumns(
     hasForms,
