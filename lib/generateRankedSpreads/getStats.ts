@@ -1,6 +1,9 @@
 import { CPMs } from '../../data/cpm';
 import { PokemonStats } from '../../data/pokedex';
 
+export const getHP = (sta: number, cpm: number) =>
+  Math.max(10, Math.floor(sta * cpm));
+
 export function getStats(
   atk: PokemonStats['atk'],
   def: PokemonStats['def'],
@@ -13,7 +16,6 @@ export function getStats(
   return {
     atk: atk * cpm,
     def: def * cpm,
-    // stamina cannot be less than 10 and is floored in-game
-    sta: Math.max(10, Math.floor(sta * cpm)),
+    sta: getHP(sta, cpm),
   };
 }

@@ -5,6 +5,7 @@ import {
   evaluateCriterion,
   createTargetSearch,
   getSpreads,
+  getIVPresets,
   TARGET_BATCH,
   NO_STAGES,
 } from './spreadCalc';
@@ -89,6 +90,12 @@ deepStrictEqual(
   matches.found.map(({ opponent, found }) => [opponent.id, found.length]),
   [['corsola_galarian', 0]],
 );
+
+const corsola = expanded.found[100].opponent;
+for (const { name, ivs } of getIVPresets(corsola, false, 1500, 50)) {
+  const find = createTargetSearch(pyukumuku, pyukumukuSpreads, 1500, 50, name);
+  deepStrictEqual(find(ranking, 'corsola').found[0].ivs, ivs);
+}
 
 const survive = evaluateCriterion(
   {
@@ -187,6 +194,21 @@ for (const goal of [
   survival,
   priority,
 ]) {
+  const result = evaluateCriterion(goal, pyukumuku, pyukumukuSpreads, 1500);
+  if (!result) throw new Error('Missing criterion result');
+  for (const option of [...result.options, result.target]) {
+    const selected = evaluateCriterion(
+      { ...goal, damage: option.damage },
+      pyukumuku,
+      pyukumukuSpreads,
+      1500,
+    );
+    if (!selected) throw new Error('Missing damage option');
+    strictEqual(
+      option.spreadCount,
+      pyukumukuSpreads.filter(selected.meets).length,
+    );
+  }
   const target = (changes: typeof stages) =>
     evaluateCriterion(
       { ...goal, stages: changes },

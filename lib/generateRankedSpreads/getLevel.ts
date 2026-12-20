@@ -1,60 +1,35 @@
 import { CPMs } from '../../data/cpm';
 import { LeagueCPCap } from '../../data/league';
 import { LevelCapNumber } from '../../data/levelCap';
-import { PokemonStats } from '../../data/pokedex';
 
-// binary search to find the closest actual CPM to a given estimated CPM
-function getActualCPMIndex(estimatedCPM: number) {
-  let start = 0;
-  let end = CPMs.length - 1;
+// CP is floored, so the next whole CP sets the exclusive limit on attack² × defense × stamina.
+const cpLimits = (cap: LeagueCPCap) =>
+  CPMs.map((cpm) => (100 * (cap + 1) ** 2) / cpm ** 4);
 
-  while (start <= end) {
-    // start at the middle of the CPMs array
-    const cpmIndex = (end + start) >> 1;
-
-    // if the resulting CPM for this cpmIndex is too low, move the start up
-    if (CPMs[cpmIndex] < estimatedCPM) {
-      start = cpmIndex + 1;
-    }
-
-    // if the resulting CPM for this cpmIndex is too high, move the end down
-    else if (CPMs[cpmIndex] > estimatedCPM) {
-      end = cpmIndex - 1;
-    }
-
-    // the resulting CPM for this cpmIndex is exactly right, so return it
-    else {
-      return cpmIndex;
-    }
-  }
-
-  // if we reach this point, the start and end have crossed over, so the correct
-  // cpm is one index lower than the "start"
-  return start - 1;
-}
+export const limitsByCap = {
+  500: cpLimits(500),
+  1500: cpLimits(1500),
+  2500: cpLimits(2500),
+  10000: CPMs.map(() => Infinity),
+};
 
 export function getLevel(
-  atk: PokemonStats['atk'],
-  def: PokemonStats['def'],
-  sta: PokemonStats['sta'],
+  atk: number,
+  def: number,
+  sta: number,
   maxCP: LeagueCPCap,
   maxLevel: LevelCapNumber,
 ) {
-  // use the provided maxLevel if the maxCP is for master league, since it would
-  // never be optimal to not push right to the level cap
-  if (maxCP === 10000) {
-    return maxLevel;
+  if (maxCP === 10000) return maxLevel;
+
+  const limits = limitsByCap[maxCP];
+  const weight = atk * atk * def * sta;
+  let low = 0;
+  let high = (maxLevel - 1) * 2;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (weight < limits[mid]) low = mid;
+    else high = mid - 1;
   }
-
-  // we can 'estimate' the cpm needed to get closest to the max cp using this
-  // formula, which is derived from the cp calculation formula
-  const estimatedCPM = Math.pow(
-    (100 * Math.pow(maxCP + 1, 2)) / (Math.pow(atk, 2) * def * sta),
-    0.25,
-  );
-
-  // find the closest actual cpm to the estimated cpm
-  const actualCPMIndex = getActualCPMIndex(estimatedCPM);
-
-  return Math.min(1 + actualCPMIndex / 2, maxLevel);
+  return 1 + low / 2;
 }

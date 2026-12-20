@@ -130,6 +130,18 @@ function getPvPokeDefaultIVs(
   return { atk, def, sta };
 }
 
+function getPresetSpreads(
+  pokemon: Pokemon,
+  maxCP: LeagueCPCap,
+  maxLevel: LevelCapNumber,
+  metrics: RankableMetric[],
+) {
+  return getTopSpreads(
+    { pokemon, floor: pokemon.floor ?? 0, maxCP, maxLevel, minLevel: 1 },
+    metrics,
+  );
+}
+
 export function getIVPresets(
   pokemon: Pokemon,
   shadow: boolean,
@@ -137,14 +149,37 @@ export function getIVPresets(
   maxLevel: LevelCapNumber,
 ) {
   const pvpokeDefault = getPvPokeDefaultIVs(pokemon, shadow, maxCP);
-  const tops = getTopSpreads(
-    { pokemon, floor: pokemon.floor ?? 0, maxCP, maxLevel, minLevel: 1 },
+  const tops = getPresetSpreads(
+    pokemon,
+    maxCP,
+    maxLevel,
     IV_PRESETS.map(({ rankingMetric }) => rankingMetric),
   );
   return [
     ...(pvpokeDefault ? [{ name: DEFAULT, ivs: pvpokeDefault }] : []),
     ...IV_PRESETS.map(({ name }, index) => ({ name, ivs: tops[index].ivs })),
   ];
+}
+
+const statCounts = new WeakMap<
+  readonly RankedSpread[],
+  Record<'atk' | 'def', Map<number, number>>
+>();
+
+function getStatCounts(spreads: readonly RankedSpread[]) {
+  const cached = statCounts.get(spreads);
+  if (cached) return cached;
+
+  // Many IVs share the same attack or defense at a given level.
+  const atk = new Map<number, number>();
+  const def = new Map<number, number>();
+  for (const { stats } of spreads) {
+    atk.set(stats.atk.value, (atk.get(stats.atk.value) ?? 0) + 1);
+    def.set(stats.def.value, (def.get(stats.def.value) ?? 0) + 1);
+  }
+  const counts = { atk, def };
+  statCounts.set(spreads, counts);
+  return counts;
 }
 
 export function evaluateCriterion(
@@ -168,10 +203,14 @@ export function evaluateCriterion(
     const theirAttack = opponentSpread.stats.atk;
     const meets = (spread: RankedSpread) =>
       spread.stats.atk.value > theirAttack;
+    let spreadCount = 0;
+    getStatCounts(spreads).atk.forEach((count, attack) => {
+      if (attack > theirAttack) spreadCount += count;
+    });
     const target = {
       damage: 0,
       statNeeded: theirAttack,
-      spreadCount: spreads.filter(meets).length,
+      spreadCount,
     };
 
     return {
@@ -256,24 +295,35 @@ export function evaluateCriterion(
     ? (me.shadow ? SHADOW_ATTACK : 1) * attackBoost
     : (me.shadow ? SHADOW_DEFENSE : 1) * defenseBoost;
 
-  const damageFor = (spread: RankedSpread) =>
+  const stat = attacking ? 'atk' : 'def';
+  const damageFor = (value: number) =>
     attacking
-      ? getDamage(movePower, spread.stats.atk.value * myBoost, theirStat)
-      : getDamage(movePower, theirStat, spread.stats.def.value * myBoost);
+      ? getDamage(movePower, value * myBoost, theirStat)
+      : getDamage(movePower, theirStat, value * myBoost);
   const hits = (damage: number, target: number) =>
     attacking ? damage >= target : damage <= target;
 
-  const damages = spreads.map(damageFor);
-  const toOption = (damage: number): DamageOption => ({
-    damage,
-    statNeeded:
-      (attacking
-        ? getAttackNeeded(movePower, theirStat, damage)
-        : getDefenseNeeded(movePower, theirStat, damage)) / myBoost,
-    spreadCount: damages.filter((dealt) => hits(dealt, damage)).length,
+  const damages = new Map<number, number>();
+  getStatCounts(spreads)[stat].forEach((count, value) => {
+    const damage = damageFor(value);
+    damages.set(damage, (damages.get(damage) ?? 0) + count);
   });
+  const reachable = Array.from(damages.keys()).sort((a, b) => a - b);
+  const toOption = (damage: number): DamageOption => {
+    let spreadCount = 0;
+    damages.forEach((count, dealt) => {
+      if (hits(dealt, damage)) spreadCount += count;
+    });
+    return {
+      damage,
+      statNeeded:
+        (attacking
+          ? getAttackNeeded(movePower, theirStat, damage)
+          : getDefenseNeeded(movePower, theirStat, damage)) / myBoost,
+      spreadCount,
+    };
+  };
 
-  const reachable = Array.from(new Set(damages)).sort((a, b) => a - b);
   const best = attacking ? reachable[reachable.length - 1] : reachable[0];
   const target = toOption(criterion.damage ?? best);
 
@@ -285,7 +335,7 @@ export function evaluateCriterion(
     move,
     options: reachable.map(toOption),
     target,
-    meets: (spread) => hits(damageFor(spread), target.damage),
+    meets: (spread) => hits(damageFor(spread.stats[stat].value), target.damage),
   };
 }
 
@@ -360,11 +410,14 @@ function findBreakpoints(
 
   const opponent = getPokemonByID(pokemon);
   if (!opponent) return [];
-  const ivPresets = getIVPresets(opponent, shadow, maxCP, levelCap);
-  const ivsOf = (name: string) =>
-    ivPresets.find((preset) => preset.name === name)?.ivs;
-  const ivs = ivsOf(ivPreset) ?? ivsOf(RANK_1);
-  if (!ivs) return [];
+  const defaults =
+    ivPreset === DEFAULT && getPvPokeDefaultIVs(opponent, shadow, maxCP);
+  const metric = IV_PRESETS.find(
+    ({ name }) => name === ivPreset,
+  )?.rankingMetric;
+  const ivs =
+    defaults ||
+    getPresetSpreads(opponent, maxCP, levelCap, [metric ?? 'product'])[0].ivs;
 
   const target = {
     enabled: true,

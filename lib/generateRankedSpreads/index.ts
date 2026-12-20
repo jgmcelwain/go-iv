@@ -1,8 +1,13 @@
+import { CPMs } from '../../data/cpm';
+import { IV } from '../../data/iv';
 import { LeagueCPCap } from '../../data/league';
 import { Level51Mode, LevelCapNumber } from '../../data/levelCap';
 import { IVFloor } from '../../data/ivFloor';
 import { Pokemon, PokemonIVs, PokemonStats } from '../../data/pokedex';
 
+import { getCP } from './getCP';
+import { getLevel, limitsByCap } from './getLevel';
+import { getHP } from './getStats';
 import { getMaximizedStats } from './getMaximizedStats';
 import { forEachIVSpread } from './getIVSpreads';
 import { RankableMetric } from '../../data/stat';
@@ -81,43 +86,99 @@ function forEachSpread(
   });
 }
 
-const getScore = (spread: SpreadWithMaximizedStats, metric: RankableMetric) =>
-  metric === 'product' || metric === 'bulkProduct'
-    ? spread[metric]
-    : spread.stats[metric];
+function getScore(
+  atk: number,
+  def: number,
+  sta: number,
+  metric: RankableMetric,
+) {
+  if (metric === 'product') return atk * def * sta;
+  if (metric === 'bulkProduct') return def * sta;
+  return metric === 'atk' ? atk : metric === 'def' ? def : sta;
+}
+
+const getTiebreak = (metric: RankableMetric, cp: number, product: number) =>
+  metric === 'product' ? cp : product;
 
 // Equal scores share a rank. The tiebreak only decides display order.
-const getTiebreak = (
-  spread: SpreadWithMaximizedStats,
-  metric: RankableMetric,
-) => (metric === 'product' ? spread.cp : spread.product);
-
 const toScoredSpread = (
   spread: SpreadWithMaximizedStats,
   rankingMetric: RankableMetric,
 ): ScoredSpread => ({
   ...spread,
-  score: getScore(spread, rankingMetric),
-  tiebreak: getTiebreak(spread, rankingMetric),
+  score: getScore(
+    spread.stats.atk,
+    spread.stats.def,
+    spread.stats.sta,
+    rankingMetric,
+  ),
+  tiebreak: getTiebreak(rankingMetric, spread.cp, spread.product),
 });
 
 const compareSpreads = (a: ScoredSpread, b: ScoredSpread) =>
   b.score - a.score || b.tiebreak - a.tiebreak;
 
-function pickTop(
-  best: ScoredSpread | undefined,
-  spread: SpreadWithMaximizedStats,
-  metric: RankableMetric,
-  score = getScore(spread, metric),
-) {
-  if (
-    !best ||
-    score > best.score ||
-    (score === best.score && getTiebreak(spread, metric) > best.tiebreak)
-  ) {
-    return toScoredSpread(spread, metric);
+function scanScores(options: RankingOptions, scores?: Float64Array) {
+  const { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric } = options;
+  let count = 0;
+  if (pokemon.battleOnlyFormOf) {
+    let best: ScoredSpread | undefined;
+    forEachSpread(options, (spread) => {
+      const scored = toScoredSpread(spread, rankingMetric);
+      if (scores) scores[count++] = scored.score;
+      if (!best || compareSpreads(scored, best) < 0) best = scored;
+    });
+    return { best, count };
   }
-  return best;
+
+  const base = pokemon.stats;
+  const limits = limitsByCap[maxCP];
+  // Higher IVs can only lower the legal level, so each row can scan down from this bound.
+  const highest = getLevel(
+    base.atk + floor,
+    base.def + floor,
+    base.sta + floor,
+    maxCP,
+    maxLevel,
+  );
+  let bestScore = -Infinity;
+  let bestTiebreak = -Infinity;
+  let bestIVs: PokemonIVs | undefined;
+  for (let atk: IV = floor as IV; atk <= 15; atk++) {
+    const attack = base.atk + atk;
+    for (let def: IV = floor as IV; def <= 15; def++) {
+      const defense = base.def + def;
+      const factor = attack * attack * defense;
+      let index = (highest - 1) * 2;
+      for (let sta: IV = floor as IV; sta <= 15; sta++) {
+        const stamina = base.sta + sta;
+        while (factor * stamina >= limits[index]) index--;
+        const level = 1 + index / 2;
+        if (level < minLevel) break;
+        const cpm = CPMs[index];
+        const scaledAttack = attack * cpm;
+        const scaledDefense = defense * cpm;
+        const hp = getHP(stamina, cpm);
+        const score = getScore(scaledAttack, scaledDefense, hp, rankingMetric);
+        if (scores) scores[count++] = score;
+        if (score < bestScore) continue;
+        const cp = getCP(attack, defense, stamina, level);
+        const product = scaledAttack * scaledDefense * hp;
+        const tiebreak = getTiebreak(rankingMetric, cp, product);
+        if (score === bestScore && tiebreak <= bestTiebreak) continue;
+        bestScore = score;
+        bestTiebreak = tiebreak;
+        bestIVs = { atk, def, sta };
+      }
+    }
+  }
+  const best =
+    bestIVs &&
+    toScoredSpread(
+      getMaximizedStats(pokemon, bestIVs, maxCP, maxLevel),
+      rankingMetric,
+    );
+  return { best, count };
 }
 
 export function getTopSpreads(
@@ -125,11 +186,10 @@ export function getTopSpreads(
   rankingMetrics: RankableMetric[],
 ) {
   const tops: ScoredSpread[] = [];
-  forEachSpread(options, (spread) => {
-    for (let i = 0; i < rankingMetrics.length; i++) {
-      tops[i] = pickTop(tops[i], spread, rankingMetrics[i]);
-    }
-  });
+  for (const rankingMetric of rankingMetrics) {
+    const { best } = scanScores({ ...options, rankingMetric });
+    if (best) tops.push(best);
+  }
   return tops;
 }
 
@@ -168,14 +228,7 @@ export function generateRankedSpreads(options: RankingOptions) {
 function createSpreadRanker(options: RankingOptions) {
   const { pokemon, floor, maxCP, maxLevel, minLevel, rankingMetric } = options;
   const scores = new Float64Array((16 - floor) ** 3);
-  let count = 0;
-  let rankOne: ScoredSpread | undefined;
-
-  forEachSpread(options, (spread) => {
-    const score = getScore(spread, rankingMetric);
-    scores[count++] = score;
-    rankOne = pickTop(rankOne, spread, rankingMetric, score);
-  });
+  const { best: rankOne, count } = scanScores(options, scores);
 
   const rankSpread = (ivs: PokemonIVs) => {
     if (
@@ -188,7 +241,8 @@ function createSpreadRanker(options: RankingOptions) {
     const target = getMaximizedStats(pokemon, ivs, maxCP, maxLevel);
     if (target.level < minLevel) return;
 
-    const score = getScore(target, rankingMetric);
+    const { atk, def, sta } = target.stats;
+    const score = getScore(atk, def, sta, rankingMetric);
     let rank = 1;
     for (let i = 0; i < count; i++) {
       rank += Number(scores[i] > score);

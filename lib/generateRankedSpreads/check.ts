@@ -9,6 +9,8 @@ import {
   getTopSpreads,
   findSpread,
 } from '.';
+import { getCP } from './getCP';
+import { getLevel } from './getLevel';
 import { getBattleOnlyFormStats } from './getMaximizedStats';
 import { MEGA_POKEMON, getMegaLeagueSpreads } from '../megaLeagueSpreads';
 
@@ -111,6 +113,13 @@ for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
       maxLevel: 51,
       minLevel: 10,
     } as const;
+    const { atk, def, sta } = pokemon.stats;
+    const level = getLevel(atk, def, sta, maxCP, 51);
+    if (maxCP !== 10000) {
+      deepStrictEqual(getCP(atk, def, sta, level) <= maxCP, true);
+      if (level < 51)
+        deepStrictEqual(getCP(atk, def, sta, level + 0.5) > maxCP, true);
+    }
     const tops = getTopSpreads(
       options,
       RANKABLE_METRICS.map(({ key }) => key),
