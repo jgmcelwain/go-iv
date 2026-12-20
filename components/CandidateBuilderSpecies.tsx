@@ -42,7 +42,7 @@ const CandidateBuilderSpecies: FC = () => {
   useSyncInputToCandidate(input, candidate);
 
   return (
-    <label className='block w-full mb-2 md:mr-6 md:w-auto'>
+    <label className='block w-full mb-2'>
       <span className='text-xs text-gray-400 sr-only md:not-sr-only'>
         Pokémon
       </span>

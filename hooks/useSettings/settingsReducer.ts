@@ -12,9 +12,8 @@ export enum SettingsActionTypes {
   LevelCap,
   OutputData,
   Speculative,
-  RankingMetric,
-  MinimumLevel,
   ImpossibleFloors,
+  LegacyIVDropdowns,
   InvertIVDropdown,
   Layout,
   MobileLayout,
@@ -31,9 +30,8 @@ type PayloadTypes = {
     value: boolean;
   };
   [SettingsActionTypes.Speculative]: boolean;
-  [SettingsActionTypes.RankingMetric]: boolean;
-  [SettingsActionTypes.MinimumLevel]: boolean;
   [SettingsActionTypes.ImpossibleFloors]: boolean;
+  [SettingsActionTypes.LegacyIVDropdowns]: boolean;
   [SettingsActionTypes.InvertIVDropdown]: boolean;
   [SettingsActionTypes.Layout]: Settings['layout'];
   [SettingsActionTypes.MobileLayout]: Settings['mobileLayout'];
@@ -82,24 +80,14 @@ export function settingsReducer(state: Settings, action: Action): Settings {
         showSpeculative: action.payload,
       };
     }
-    case SettingsActionTypes.RankingMetric: {
-      return {
-        ...state,
-        showRankingMetric: action.payload,
-      };
-    }
-    case SettingsActionTypes.MinimumLevel: {
-      return {
-        ...state,
-        showMinimumLevel: action.payload,
-      };
-    }
     case SettingsActionTypes.ImpossibleFloors: {
       return {
         ...state,
         allowImpossibleFloors: action.payload,
       };
     }
+    case SettingsActionTypes.LegacyIVDropdowns:
+      return { ...state, useLegacyIVDropdowns: action.payload };
     case SettingsActionTypes.InvertIVDropdown: {
       return {
         ...state,

@@ -1,6 +1,14 @@
 import React, { FC } from 'react';
+import { Disclosure } from '@headlessui/react';
+import { ChevronDownIcon } from '@heroicons/react/solid';
 
-import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
+import { RANKABLE_METRICS } from '../data/stat';
+import {
+  CandidateActionTypes,
+  getCandidateOptions,
+  useCandidate,
+  useCandidateIVs,
+} from '../hooks/useCandidate';
 import { MEGA_POKEMON } from '../lib/megaLeagueSpreads';
 
 import CandidateBuilderStickyHeader from './CandidateBuilderStickyHeader';
@@ -24,24 +32,76 @@ function CandidateMegaLink() {
   return null;
 }
 
+function CandidateOptions() {
+  const { candidate, dispatch } = useCandidate();
+  const defaults = getCandidateOptions(candidate.species);
+  const metric = RANKABLE_METRICS.find(
+    ({ key }) => key === candidate.rankingMetric,
+  );
+  const summary = [
+    candidate.floor !== defaults.floor && `IV floor ${candidate.floor}`,
+    metric &&
+      metric.key !== defaults.rankingMetric &&
+      `Ranked by ${metric.name}`,
+    candidate.minimumLevel !== defaults.minimumLevel &&
+      `Min level ${candidate.minimumLevel}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <Disclosure>
+      <Disclosure.Button className='group -mt-2 w-full text-left text-sm text-gray-600 dark:text-gray-300 rounded-lg focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900 md:hidden'>
+        <span className='flex items-center gap-1.5 pt-3 pb-0.5 font-semibold'>
+          Advanced options
+          <ChevronDownIcon
+            className='w-4 h-4 shrink-0 group-aria-expanded:rotate-180'
+            aria-hidden
+          />
+        </span>
+        <span className='block pb-3 empty:pb-5 text-xs max-[359px]:text-[11px] max-[374px]:tracking-tight tabular-nums text-gray-500 dark:text-gray-400 group-aria-expanded:hidden'>
+          {summary}
+        </span>
+      </Disclosure.Button>
+      <Disclosure.Panel
+        static
+        className={({ open }) =>
+          `w-full grid-cols-1 min-[360px]:grid-cols-2 gap-x-3 md:col-span-full md:flex md:max-[840px]:[&_select]:text-sm/6 md:max-[840px]:[&_select]:pl-2 md:max-[840px]:[&_select]:pr-8 lg:gap-x-6 ${
+            open ? 'grid max-md:mb-4' : 'hidden'
+          }`
+        }
+      >
+        <CandidateBuilderIVFloor />
+        <CandidateBuilderRankingMetric />
+        <CandidateBuilderMinimumLevel />
+        <button
+          type='button'
+          disabled={!summary}
+          onClick={() =>
+            dispatch({ type: CandidateActionTypes.RestoreDefaults })
+          }
+          className='col-span-full shrink-0 self-end justify-self-start min-h-[44px] mb-2 text-sm font-semibold text-blue-600 rounded-md disabled:text-gray-400 dark:text-blue-300 dark:disabled:text-gray-500 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+        >
+          Restore defaults
+        </button>
+      </Disclosure.Panel>
+    </Disclosure>
+  );
+}
+
 const CandidateBuilder: FC = () => {
   return (
     <>
       <CandidateMegaLink />
       <CandidateBuilderStickyHeader />
 
-      <section className='flex flex-wrap items-start justify-start w-full px-4 mb-4 sm:px-0'>
+      <section className='flex flex-wrap items-start w-full px-4 sm:px-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-6 md:mb-4'>
         <CandidateBuilderSpecies />
-
-        <CandidateBuilderIVs />
-
-        <CandidateBuilderIVFloor />
-
-        <CandidateBuilderRankingMetric />
-
-        <CandidateBuilderMinimumLevel />
-
         <CandidateBuilderFamilySwap />
+        <div className='contents md:flex md:col-start-2 md:row-start-1'>
+          <CandidateBuilderIVs />
+        </div>
+        <CandidateOptions />
       </section>
     </>
   );

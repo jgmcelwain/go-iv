@@ -26,7 +26,7 @@ const CandidateBuilderFamilySwap: FC = () => {
         dispatch({ type: CandidateActionTypes.Species, payload: val })
       }
       as='div'
-      className='flex flex-wrap items-center justify-start w-full mt-2 sm:mt-1'
+      className='flex flex-wrap items-center w-full gap-2 mb-2 md:col-span-full'
     >
       <RadioGroup.Label className='sr-only'>
         Other family members
@@ -36,7 +36,7 @@ const CandidateBuilderFamilySwap: FC = () => {
         <RadioGroup.Option
           key={familyMember.id}
           value={familyMember}
-          className='mb-2 mr-2 rounded-lg cursor-pointer last:mr-0 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+          className='rounded-lg cursor-pointer focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900'
         >
           {({ checked }) => (
             <div

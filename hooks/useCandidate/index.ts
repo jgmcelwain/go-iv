@@ -7,7 +7,10 @@ import { Dispatch } from './candidateReducer';
 
 export { Provider } from './Provider';
 export { CandidateActionTypes } from './candidateReducer';
-export { getInitialCandidate } from './getInitialCandidate';
+export {
+  getCandidateOptions,
+  getInitialCandidate,
+} from './getInitialCandidate';
 
 export type Candidate = {
   species: PokemonSelection;

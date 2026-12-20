@@ -3,7 +3,6 @@ import { IV_FLOORS } from '../data/ivFloor';
 import { RANKABLE_METRICS } from '../data/stat';
 
 import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
-import { useSettings } from '../hooks/useSettings';
 
 import { PencilIcon } from '@heroicons/react/solid';
 import SpeciesTypeIcons from './SpeciesTypeIcons';
@@ -67,7 +66,6 @@ export function StickySummary({
 export default function CandidateBuilderStickyHeader() {
   const { candidate } = useCandidate();
   const ivs = useCandidateIVs();
-  const { settings } = useSettings();
 
   const rankingMetric = RANKABLE_METRICS.find(
     (metric) => metric.key === candidate.rankingMetric,
@@ -95,9 +93,8 @@ export default function CandidateBuilderStickyHeader() {
       detail={
         <>
           Ranked by {rankingMetric.name}, Min. IV {floor.value}{' '}
-          {floor.name !== null ? `(${floor.name})` : ''}
-          {settings.showMinimumLevel &&
-            `, Min. Level ${candidate.minimumLevel}`}
+          {floor.name !== null ? `(${floor.name})` : ''}, Min. Level{' '}
+          {candidate.minimumLevel}
         </>
       }
     />
