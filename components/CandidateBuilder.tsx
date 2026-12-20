@@ -51,7 +51,7 @@ function CandidateOptions() {
 
   return (
     <Disclosure>
-      <Disclosure.Button className='group -mt-2 w-full text-left text-sm text-gray-600 dark:text-gray-300 rounded-lg focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900 md:hidden'>
+      <Disclosure.Button className='group -mt-2 w-full text-left text-sm text-gray-500 dark:text-gray-400 aria-expanded:text-gray-600 dark:aria-expanded:text-gray-300 rounded-lg focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900 md:hidden'>
         <span className='flex items-center gap-1.5 pt-3 pb-0.5 font-semibold'>
           Advanced options
           <ChevronDownIcon
@@ -59,7 +59,7 @@ function CandidateOptions() {
             aria-hidden
           />
         </span>
-        <span className='block pb-3 empty:pb-5 text-xs max-[359px]:text-[11px] max-[374px]:tracking-tight tabular-nums text-gray-500 dark:text-gray-400 group-aria-expanded:hidden'>
+        <span className='block pb-3 empty:pb-5 text-xs max-[359px]:text-[11px] max-[374px]:tracking-tight tabular-nums group-aria-expanded:hidden'>
           {summary}
         </span>
       </Disclosure.Button>
