@@ -129,20 +129,6 @@ const SettingsPage: FC = () => {
           <SettingsSectionItemToggle
             onInput={(value) =>
               dispatch({
-                type: SettingsActionTypes.RankingMetric,
-                payload: value,
-              })
-            }
-            value={settings.showRankingMetric}
-            label='Alternate Ranking Metrics'
-            description='Options to sort by Attack, Defense and Stamina as well as the default Stat Product.'
-          />
-        </SettingsSectionItem>
-
-        <SettingsSectionItem>
-          <SettingsSectionItemToggle
-            onInput={(value) =>
-              dispatch({
                 type: SettingsActionTypes.ImpossibleFloors,
                 payload: value,
               })
@@ -157,29 +143,31 @@ const SettingsPage: FC = () => {
           <SettingsSectionItemToggle
             onInput={(value) =>
               dispatch({
-                type: SettingsActionTypes.MinimumLevel,
+                type: SettingsActionTypes.LegacyIVDropdowns,
                 payload: value,
               })
             }
-            value={settings.showMinimumLevel}
-            label='Minimum Level'
-            description='Choose the minimum level to use when creating a Candidate. Useful for checking ranks when species are not available at certain lower levels.'
+            value={settings.useLegacyIVDropdowns}
+            label='Use Legacy IV Dropdowns'
+            description='Choose Attack, Defense, and Stamina IVs from dropdown menus.'
           />
         </SettingsSectionItem>
 
-        <SettingsSectionItem>
-          <SettingsSectionItemToggle
-            onInput={(value) =>
-              dispatch({
-                type: SettingsActionTypes.InvertIVDropdown,
-                payload: value,
-              })
-            }
-            value={settings.invertIVDropdown}
-            label='Invert IV Dropdown'
-            description='List IV options from 15-0 (descending) instead of 0-15 (ascending).'
-          />
-        </SettingsSectionItem>
+        {settings.useLegacyIVDropdowns && (
+          <SettingsSectionItem>
+            <SettingsSectionItemToggle
+              onInput={(value) =>
+                dispatch({
+                  type: SettingsActionTypes.InvertIVDropdown,
+                  payload: value,
+                })
+              }
+              value={settings.invertIVDropdown}
+              label='Invert IV Dropdown'
+              description='List IV options from 15-0 (descending) instead of 0-15 (ascending).'
+            />
+          </SettingsSectionItem>
+        )}
       </SettingsSection>
     </div>
   );

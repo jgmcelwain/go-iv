@@ -20,9 +20,8 @@ export type Settings = {
   levelCaps: { [key in LevelCapNumber]: boolean };
   outputData: { [key in OutputDataKey]: boolean };
   showSpeculative: boolean;
-  showRankingMetric: boolean;
-  showMinimumLevel: boolean;
   allowImpossibleFloors: boolean;
+  useLegacyIVDropdowns: boolean;
   invertIVDropdown: boolean;
   layout: 'grid' | 'list';
   mobileLayout: 'grid' | 'list';

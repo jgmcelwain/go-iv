@@ -10,8 +10,10 @@ const CandidateBuilderIVFloor: FC = () => {
   const { settings } = useSettings();
 
   return (
-    <label className='block mb-2 mr-6'>
-      <span className='text-xs text-gray-500 dark:text-gray-400'>IV Floor</span>
+    <label className='block min-w-0 mb-2 col-span-full lg:w-80'>
+      <span className='text-xs max-[359px]:text-[11px] max-[374px]:tracking-tight text-gray-500 dark:text-gray-400 max-md:block'>
+        IV floor
+      </span>
 
       <select
         onChange={(evt) =>

@@ -14,11 +14,11 @@ import { parseCookies, setCookie } from 'nookies';
 import { RadioGroup } from '@headlessui/react';
 import { useRouter } from 'next/router';
 
-import { IV, IV_RANGE, MAX_IV } from '../../data/iv';
+import { IV, MAX_IV } from '../../data/iv';
 import { LEVEL_CAPS, LevelCapNumber } from '../../data/levelCap';
 import { Pokemon, PokemonID, PokemonIVs } from '../../data/pokedex';
 import { Settings } from '../../hooks/useSettings';
-import { RANKABLE_METRICS, RankableMetric, STATS } from '../../data/stat';
+import { RANKABLE_METRICS, RankableMetric } from '../../data/stat';
 import { usePokedex } from '../../hooks/usePokedex';
 import { useScrolledSideways } from '../../hooks/useScrolledSideways';
 import { useSettings } from '../../hooks/useSettings';
@@ -35,6 +35,7 @@ import { getPercentColors } from '../../utils/getRankColors';
 import * as CandidateLeagueTableCells from '../../components/CandidateLeagueTableCells';
 import { RankedSpreadLevel } from '../../components/RankedSpreadLevel';
 import { StickySummary } from '../../components/CandidateBuilderStickyHeader';
+import { IVSelector } from '../../components/IVSelector';
 import { PokemonList } from '../../components/PokemonList';
 import MegaEvolutionIcon from '../../components/MegaEvolutionIcon';
 import SpeciesTypeIcons from '../../components/SpeciesTypeIcons';
@@ -188,7 +189,6 @@ function useMegaReference(savedChoices: Choices) {
     topSpreads,
     cpMargin,
     setCPMargin: setParam('margin') as (margin: CPMargin) => void,
-    settings,
   };
 }
 
@@ -506,13 +506,8 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
     topSpreads,
     cpMargin,
     setCPMargin,
-    settings,
   } = useMegaReference(savedChoices);
   const nameInput = useNameInput(pokemon.name);
-
-  const ivOptions = IV_RANGE.filter((iv) => iv >= ivFloor)[
-    settings.invertIVDropdown ? 'reverse' : 'concat'
-  ]();
 
   return (
     <>
@@ -548,31 +543,11 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
           <PokemonList id='mega-pokemon-list' pokemon={availablePokemon} />
         </label>
 
-        <div className='grid grid-cols-3 gap-2 mr-6'>
-          {STATS.map((stat) => (
-            <label key={stat.key} className='block mb-2'>
-              <span className='text-xs text-gray-500 dark:text-gray-400'>
-                {stat.name} IV
-              </span>
-              <select
-                value={ivs[stat.key]}
-                onChange={(evt) =>
-                  setIVs({
-                    ...ivs,
-                    [stat.key]: parseInt(evt.target.value, 10) as IV,
-                  })
-                }
-                className='block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900'
-              >
-                {ivOptions.map((iv) => (
-                  <option key={iv} value={iv}>
-                    {iv}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+        <IVSelector
+          ivs={ivs}
+          floor={ivFloor}
+          onChange={(stat, value) => setIVs({ ...ivs, [stat]: value })}
+        />
 
         <label className='block mb-2 mr-6'>
           <span className='text-xs text-gray-500 dark:text-gray-400'>
@@ -593,26 +568,24 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
           </select>
         </label>
 
-        {(settings.showRankingMetric || rankingMetric !== 'product') && (
-          <label className='block mb-2 mr-6'>
-            <span className='text-xs text-gray-500 dark:text-gray-400'>
-              Rank By
-            </span>
-            <select
-              value={rankingMetric}
-              onChange={(evt) =>
-                setSelectedMetric(evt.target.value as RankableMetric)
-              }
-              className='block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900'
-            >
-              {RANKABLE_METRICS.map((metric) => (
-                <option key={metric.key} value={metric.key}>
-                  {metric.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className='block mb-2 mr-6'>
+          <span className='text-xs text-gray-500 dark:text-gray-400'>
+            Rank By
+          </span>
+          <select
+            value={rankingMetric}
+            onChange={(evt) =>
+              setSelectedMetric(evt.target.value as RankableMetric)
+            }
+            className='block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900'
+          >
+            {RANKABLE_METRICS.map((metric) => (
+              <option key={metric.key} value={metric.key}>
+                {metric.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <RadioGroup
           value={cpMargin}

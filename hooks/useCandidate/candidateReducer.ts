@@ -7,6 +7,7 @@ import { PokemonSelection } from '../../data/pokedex';
 import { ActionMap } from '../../utils/actionMap';
 
 import { Candidate } from '.';
+import { getCandidateOptions } from './getInitialCandidate';
 
 export enum CandidateActionTypes {
   Species,
@@ -14,6 +15,7 @@ export enum CandidateActionTypes {
   Floor,
   RankingMetric,
   MinimumLevel,
+  RestoreDefaults,
 }
 
 type PayloadTypes = {
@@ -22,47 +24,36 @@ type PayloadTypes = {
   [CandidateActionTypes.Floor]: IVFloor;
   [CandidateActionTypes.RankingMetric]: RankableMetric;
   [CandidateActionTypes.MinimumLevel]: number;
+  [CandidateActionTypes.RestoreDefaults]: undefined;
 };
 
 type Action = ActionMap<PayloadTypes>[keyof ActionMap<PayloadTypes>];
 export type Dispatch = ReactDispatch<Action>;
 
+function applyFloor(state: Candidate): Candidate {
+  const { floor } = state;
+  return {
+    ...state,
+    ivs: {
+      atk: Math.max(state.ivs.atk, floor) as IV,
+      def: Math.max(state.ivs.def, floor) as IV,
+      sta: Math.max(state.ivs.sta, floor) as IV,
+    },
+  };
+}
+
 export function candidateReducer(state: Candidate, action: Action): Candidate {
   switch (action.type) {
     case CandidateActionTypes.Species: {
-      // if the new species has no absolute IV floor then we should reset the
-      // floor to the default
-      if (action.payload.defaultForm.floor === undefined) {
-        return {
-          ...state,
-          floor: 0,
-          species: action.payload,
-        };
-      }
-
-      // otherwise, we want to set the floor and ensure the candidate's IVs
-      // are not below it
-      else {
-        return {
-          ...state,
-          species: action.payload,
-          floor: action.payload.defaultForm.floor,
-          ivs: {
-            atk: Math.max(
-              state.ivs.atk,
-              action.payload.defaultForm.floor,
-            ) as IV,
-            def: Math.max(
-              state.ivs.def,
-              action.payload.defaultForm.floor,
-            ) as IV,
-            sta: Math.max(
-              state.ivs.sta,
-              action.payload.defaultForm.floor,
-            ) as IV,
-          },
-        };
-      }
+      const species = action.payload;
+      return applyFloor({
+        ...state,
+        species,
+        floor: species.defaultForm.floor ?? 0,
+      });
+    }
+    case CandidateActionTypes.RestoreDefaults: {
+      return applyFloor({ ...state, ...getCandidateOptions(state.species) });
     }
     case CandidateActionTypes.IV: {
       const ivKey = action.payload.stat;
@@ -75,18 +66,8 @@ export function candidateReducer(state: Candidate, action: Action): Candidate {
         },
       };
     }
-    case CandidateActionTypes.Floor: {
-      return {
-        ...state,
-        ivs: {
-          // iv cannot be lower than the floor
-          atk: Math.max(state.ivs.atk, action.payload) as IV,
-          def: Math.max(state.ivs.def, action.payload) as IV,
-          sta: Math.max(state.ivs.sta, action.payload) as IV,
-        },
-        floor: action.payload,
-      };
-    }
+    case CandidateActionTypes.Floor:
+      return applyFloor({ ...state, floor: action.payload });
     case CandidateActionTypes.RankingMetric: {
       return {
         ...state,

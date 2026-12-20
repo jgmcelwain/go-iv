@@ -70,6 +70,8 @@ import { packLinkState, unpackLinkState } from '../lib/linkState';
 import { findSpread, RankedSpread } from '../lib/generateRankedSpreads';
 import { ivsKey } from '../lib/megaLeagueSpreads';
 import { formatValue } from '../utils/formatValue';
+import { useSettings } from '../hooks/useSettings';
+import { IVFields } from '../components/IVSelector';
 import { RankedSpreadLevel } from '../components/RankedSpreadLevel';
 import SpeciesTypeIcons from '../components/SpeciesTypeIcons';
 import { SpeciesDropdown } from '../features/iv-guess/species-dropdown';
@@ -2056,6 +2058,7 @@ const OpponentForm: FC<{
   onClose,
 }) => {
   const doneButton = useDoneButton();
+  const { settings } = useSettings();
   const [{ criterion: first, result: shared }] = requirements;
   const { opponent, opponentShadow, opponentSpread } = shared;
   const ivPresets = useIVPresets(opponent, opponentShadow, cp, first.levelCap);
@@ -2148,31 +2151,23 @@ const OpponentForm: FC<{
                 aria-hidden
               />
             </summary>
-            <div className='grid grid-cols-4 gap-1.5 sm:gap-2 items-end'>
-              {STATS.map((stat) => (
-                <label key={stat.key} className='block'>
-                  <span className={TARGET_LABEL}>{stat.name} IV</span>
-                  <select
-                    value={opponentSpread.ivs[stat.key]}
-                    onChange={(evt) =>
-                      onChangeAll(() => ({
-                        ivs: {
-                          ...opponentSpread.ivs,
-                          [stat.key]: parseInt(evt.target.value, 10) as IV,
-                        },
-                        damage: null,
-                      }))
-                    }
-                    className={SELECT}
-                  >
-                    {IV_RANGE.map((iv) => (
-                      <option key={iv} value={iv}>
-                        {iv}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+            <div
+              className={`grid gap-1.5 sm:gap-2 items-end ${
+                settings.useLegacyIVDropdowns
+                  ? 'grid-cols-4'
+                  : 'grid-cols-3 min-[460px]:grid-cols-4'
+              }`}
+            >
+              <IVFields
+                ivs={opponentSpread.ivs}
+                floor={0}
+                onChange={(stat, value) =>
+                  onChangeAll(() => ({
+                    ivs: { ...opponentSpread.ivs, [stat]: value },
+                    damage: null,
+                  }))
+                }
+              />
               <label className='block'>
                 <span className={TARGET_LABEL}>Level cap</span>
                 <select
