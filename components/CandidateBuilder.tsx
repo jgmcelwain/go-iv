@@ -97,10 +97,10 @@ const CandidateBuilder: FC = () => {
 
       <section className='flex flex-wrap items-start w-full px-4 sm:px-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-6 md:mb-4'>
         <CandidateBuilderSpecies />
-        <CandidateBuilderFamilySwap />
         <div className='contents md:flex md:col-start-2 md:row-start-1'>
           <CandidateBuilderIVs />
         </div>
+        <CandidateBuilderFamilySwap />
         <CandidateOptions />
       </section>
     </>
