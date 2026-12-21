@@ -26,7 +26,7 @@ const CandidateBuilderFamilySwap: FC = () => {
         dispatch({ type: CandidateActionTypes.Species, payload: val })
       }
       as='div'
-      className='flex flex-wrap items-center w-full gap-2 mb-2 md:col-span-full'
+      className='flex flex-wrap items-center w-full gap-2 mb-2 max-md:order-first md:col-span-full'
     >
       <RadioGroup.Label className='sr-only'>
         Other family members
