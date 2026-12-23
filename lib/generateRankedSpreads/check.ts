@@ -114,6 +114,12 @@ deepStrictEqual(published?.level, 46.5);
 deepStrictEqual(getSCP(published?.product.value ?? 0), 1813);
 deepStrictEqual(formatProduct(2451821.34, false), formatValue(2451.82, 2));
 
+const percent = { style: 'percent' } as const;
+deepStrictEqual(formatValue(1, 2, percent), '100%');
+deepStrictEqual(formatValue(0.99996, 2, percent), '99.99%');
+deepStrictEqual(formatValue(0.9999, 2, percent), '99.99%');
+deepStrictEqual(formatValue(0.98, 2, percent), '98.00%');
+
 let checked = 0;
 for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
   for (const maxCP of [500, 1500, 2500, 10000] as const) {
