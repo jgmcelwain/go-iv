@@ -19,6 +19,7 @@ export type Settings = {
   leagueOrder: LeagueKey[];
   level51: Level51Mode;
   outputData: { [key in OutputDataKey]: boolean };
+  showSCP: boolean;
   showSpeculative: boolean;
   allowImpossibleFloors: boolean;
   useLegacyIVDropdowns: boolean;

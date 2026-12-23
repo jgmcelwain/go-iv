@@ -4,6 +4,7 @@ import { useRankedSpreads } from '../hooks/useRankedSpreads';
 import { useLeague } from '../hooks/useLeague';
 import { useCandidate } from '../hooks/useCandidate';
 
+import { getSCP } from '../utils/formatProduct';
 import { downloadFile } from '../utils/downloadFile';
 import { DownloadIcon } from '@heroicons/react/solid';
 import { xlCount } from '../lib/xlCount';
@@ -37,9 +38,11 @@ const CandidateLeagueTopSpreadsAtLevelCapDownload: FC = () => {
             spread.stats.atk.value
           },${spread.stats.def.value},${spread.stats.sta.value},${
             spread.product.value
-          },${spread.product.percentOfMax},${spread.bulkProduct.value}`,
+          },${spread.product.percentOfMax},${spread.bulkProduct.value},${getSCP(
+            spread.product.value,
+          )}`,
         ),
-      'Rank,Atk IV,Def IV,Sta IV,Level,CP,XL,Attack,Defense,Stamina,Stat Product,Stat Product %,Bulk Product',
+      'Rank,Atk IV,Def IV,Sta IV,Level,CP,XL,Attack,Defense,Stamina,Stat Product,Stat Product %,Bulk Product,SCP',
     );
 
     downloadFile(fileName, 'text/csv', csvContent);

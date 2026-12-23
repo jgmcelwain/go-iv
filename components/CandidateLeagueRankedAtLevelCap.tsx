@@ -6,6 +6,7 @@ import { xlCount } from '../lib/xlCount';
 import { useSettings } from '../hooks/useSettings';
 import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { useLeague } from '../hooks/useLeague';
+import { formatProduct } from '../utils/formatProduct';
 import { formatValue } from '../utils/formatValue';
 
 import { IV_FLOORS } from '../data/ivFloor';
@@ -146,8 +147,14 @@ const CandidateLeagueRankedAtLevelCap: FC<{
       {settings.outputData.statProduct && (
         <CandidateLeagueTableCells.Body>
           <>
-            <span title={candidateAtLevel.product.value.toString()}>
-              {formatValue(candidateAtLevel.product.value, 2)}
+            <span
+              title={
+                settings.showSCP
+                  ? undefined
+                  : candidateAtLevel.product.value.toString()
+              }
+            >
+              {formatProduct(candidateAtLevel.product.value, settings.showSCP)}
             </span>
 
             <CandidateLeagueTableCellsPercentOfMax

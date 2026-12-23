@@ -6,7 +6,7 @@ import { useCandidate } from '../hooks/useCandidate';
 import { useLeague } from '../hooks/useLeague';
 
 import { ArrowLeftIcon, ChevronUpIcon } from '@heroicons/react/solid';
-import { RANKABLE_METRICS } from '../data/stat';
+import { useRankableMetrics } from '../hooks/useRankableMetrics';
 import { SpreadCountPicker } from './CandidateLeagueTopSpreadsAtLevelCap';
 
 const LEAGUE_COLORS = {
@@ -42,7 +42,7 @@ const CandidateLeagueHeader: FC = () => {
     collapsed,
   } = useLeague();
 
-  const rankingMetric = RANKABLE_METRICS.find(
+  const rankingMetric = useRankableMetrics().find(
     (metric) => metric.key === candidate.rankingMetric,
   );
   if (rankingMetric === undefined) {

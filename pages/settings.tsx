@@ -136,6 +136,17 @@ const SettingsPage: FC = () => {
       </SettingsSection>
 
       <SettingsSection id='displayed-fields' title='Output Fields'>
+        <SettingsSectionItem>
+          <SettingsSectionItemToggle
+            onInput={(value) =>
+              dispatch({ type: SettingsActionTypes.ShowSCP, payload: value })
+            }
+            value={settings.showSCP}
+            label='Show SCP Instead of Stat Product'
+            description='SCP is the Stat Product on a scale similar to CP, as used by 9db. Ranks and percentages stay the same.'
+          />
+        </SettingsSectionItem>
+
         {OUTPUT_DATA.map((outputField) => (
           <SettingsSectionItem key={outputField.key}>
             <SettingsSectionItemToggle

@@ -67,7 +67,7 @@ const CandidateLeagueRanked: FC = () => {
 
             {settings.outputData.statProduct && (
               <CandidateLeagueTableCells.Header widthClass='w-28'>
-                Stat Prod
+                {settings.showSCP ? 'SCP' : 'Stat Prod'}
               </CandidateLeagueTableCells.Header>
             )}
 

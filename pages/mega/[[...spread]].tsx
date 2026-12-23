@@ -18,6 +18,7 @@ import { IV, MAX_IV } from '../../data/iv';
 import { LEVEL_CAPS, LevelCapNumber } from '../../data/levelCap';
 import { Pokemon, PokemonID, PokemonIVs } from '../../data/pokedex';
 import { RANKABLE_METRICS, RankableMetric } from '../../data/stat';
+import { useRankableMetrics } from '../../hooks/useRankableMetrics';
 import { usePokedex } from '../../hooks/usePokedex';
 import { useScrolledSideways } from '../../hooks/useScrolledSideways';
 import { useSettings } from '../../hooks/useSettings';
@@ -501,6 +502,7 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
     setCPMargin,
   } = useMegaReference(savedChoices);
   const nameInput = useNameInput(pokemon.name);
+  const metrics = useRankableMetrics();
 
   return (
     <>
@@ -572,7 +574,7 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
             }
             className='block w-full mt-1 rounded form-select focus-ring ring-offset-gray-50 dark:ring-offset-gray-900'
           >
-            {RANKABLE_METRICS.map((metric) => (
+            {metrics.map((metric) => (
               <option key={metric.key} value={metric.key}>
                 {metric.name}
               </option>
@@ -624,8 +626,7 @@ const MegaPage: FC<{ savedChoices: Choices }> = ({ savedChoices }) => {
           </>
         }
         detail={`Ranked by ${
-          RANKABLE_METRICS.find((metric) => metric.key === rankingMetric)
-            ?.name ?? ''
+          metrics.find((metric) => metric.key === rankingMetric)?.name ?? ''
         }, Level Cap ${levelCap}${
           sort === 'combined'
             ? ''
