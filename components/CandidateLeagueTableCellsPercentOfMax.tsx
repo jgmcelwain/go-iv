@@ -13,9 +13,7 @@ const CandidateLeagueTableCellsPercentOfMax: FC<{
   } else {
     return (
       <span className='block text-xs'>
-        {formatValue(value, value === 1 ? undefined : 2, {
-          style: 'percent',
-        })}
+        {formatValue(value, 2, { style: 'percent' })}
       </span>
     );
   }
