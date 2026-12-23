@@ -9,7 +9,8 @@ import {
   getTopSpreads,
   findSpread,
 } from '.';
-import { getSCP } from '../../utils/formatProduct';
+import { formatProduct, getSCP } from '../../utils/formatProduct';
+import { formatValue } from '../../utils/formatValue';
 import { getCP } from './getCP';
 import { getLevel } from './getLevel';
 import { getBattleOnlyFormStats } from './getMaximizedStats';
@@ -111,6 +112,7 @@ const published = findSpread(
 );
 deepStrictEqual(published?.level, 46.5);
 deepStrictEqual(getSCP(published?.product.value ?? 0), 1813);
+deepStrictEqual(formatProduct(2451821.34, false), formatValue(2451.82, 2));
 
 let checked = 0;
 for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {
