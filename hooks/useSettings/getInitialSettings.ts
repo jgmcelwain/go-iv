@@ -18,6 +18,7 @@ const defaultSettings: Settings = {
     bulkProduct: true,
     percent: true,
   },
+  showSCP: false,
   showSpeculative: false,
   allowImpossibleFloors: true,
   useLegacyIVDropdowns: false,

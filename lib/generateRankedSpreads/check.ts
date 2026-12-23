@@ -9,6 +9,7 @@ import {
   getTopSpreads,
   findSpread,
 } from '.';
+import { getSCP } from '../../utils/formatProduct';
 import { getCP } from './getCP';
 import { getLevel } from './getLevel';
 import { getBattleOnlyFormStats } from './getMaximizedStats';
@@ -102,6 +103,14 @@ deepStrictEqual(
   createCandidateRankers({ ...master, maxCP: 500 }, 'smart')[51],
   undefined,
 );
+
+// Published SCP for a level 46.5 Azumarill with 0/14/11 IVs is 1813.
+const published = findSpread(
+  generateRankedSpreads({ ...master, maxCP: 1500, maxLevel: 50 }),
+  { atk: 0, def: 14, sta: 11 },
+);
+deepStrictEqual(published?.level, 46.5);
+deepStrictEqual(getSCP(published?.product.value ?? 0), 1813);
 
 let checked = 0;
 for (const pokemon of POKEDEX.filter((_, i) => i % 50 === 0)) {

@@ -2,7 +2,7 @@ import React, { FC } from 'react';
 import { Disclosure } from '@headlessui/react';
 import { ChevronDownIcon } from '@heroicons/react/solid';
 
-import { RANKABLE_METRICS } from '../data/stat';
+import { useRankableMetrics } from '../hooks/useRankableMetrics';
 import {
   CandidateActionTypes,
   getCandidateOptions,
@@ -35,7 +35,7 @@ function CandidateMegaLink() {
 function CandidateOptions() {
   const { candidate, dispatch } = useCandidate();
   const defaults = getCandidateOptions(candidate.species);
-  const metric = RANKABLE_METRICS.find(
+  const metric = useRankableMetrics().find(
     ({ key }) => key === candidate.rankingMetric,
   );
   const summary = [

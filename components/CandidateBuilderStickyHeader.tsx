@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { IV_FLOORS } from '../data/ivFloor';
-import { RANKABLE_METRICS } from '../data/stat';
+import { useRankableMetrics } from '../hooks/useRankableMetrics';
 
 import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 
@@ -67,7 +67,7 @@ export default function CandidateBuilderStickyHeader() {
   const { candidate } = useCandidate();
   const ivs = useCandidateIVs();
 
-  const rankingMetric = RANKABLE_METRICS.find(
+  const rankingMetric = useRankableMetrics().find(
     (metric) => metric.key === candidate.rankingMetric,
   );
   if (rankingMetric === undefined) {

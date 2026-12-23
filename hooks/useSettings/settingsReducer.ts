@@ -16,6 +16,7 @@ export enum SettingsActionTypes {
   InvertIVDropdown,
   Layout,
   MobileLayout,
+  ShowSCP,
 }
 type PayloadTypes = {
   [SettingsActionTypes.League]: { key: LeagueKey; value: boolean };
@@ -31,6 +32,7 @@ type PayloadTypes = {
   [SettingsActionTypes.InvertIVDropdown]: boolean;
   [SettingsActionTypes.Layout]: Settings['layout'];
   [SettingsActionTypes.MobileLayout]: Settings['mobileLayout'];
+  [SettingsActionTypes.ShowSCP]: boolean;
 };
 type Action = ActionMap<PayloadTypes>[keyof ActionMap<PayloadTypes>];
 export type Dispatch = ReactDispatch<Action>;
@@ -84,6 +86,8 @@ export function settingsReducer(state: Settings, action: Action): Settings {
         invertIVDropdown: action.payload,
       };
     }
+    case SettingsActionTypes.ShowSCP:
+      return { ...state, showSCP: action.payload };
     case SettingsActionTypes.MobileLayout:
       return { ...state, mobileLayout: action.payload };
     case SettingsActionTypes.Layout: {

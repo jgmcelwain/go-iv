@@ -8,6 +8,7 @@ import { useRankedSpreads } from '../hooks/useRankedSpreads';
 import { useRankedSpreadsAtLevelCap } from '../hooks/useRankedSpreads/useSpreadsAtLevelCap';
 import { useLeague } from '../hooks/useLeague';
 import { usePokedex } from '../hooks/usePokedex';
+import { useSettings } from '../hooks/useSettings';
 import { useScrolledSideways } from '../hooks/useScrolledSideways';
 
 import { getRankedSpreadColors } from '../utils/getRankColors';
@@ -15,6 +16,7 @@ import { getRankedSpreadColors } from '../utils/getRankColors';
 import * as CandidateLeagueTableCells from './CandidateLeagueTableCells';
 import CandidateLeagueTopSpreadsAtLevelCapDownload from './CandidateLeagueTopSpreadsAtLevelCapDownload';
 import { xlCount } from '../lib/xlCount';
+import { formatProduct } from '../utils/formatProduct';
 import { formatValue } from '../utils/formatValue';
 import { RankedSpreadLevel } from './RankedSpreadLevel';
 import { RadioGroup } from '@headlessui/react';
@@ -135,7 +137,11 @@ type Column = {
 
 // Rank and IVs stay on screen when scrolling sideways, so IVs is offset by
 // Rank's width.
-function getColumns(rankingMetric: RankableMetric, otherFormName?: string) {
+function getColumns(
+  rankingMetric: RankableMetric,
+  showSCP: boolean,
+  otherFormName?: string,
+) {
   const columns: Column[] = [
     {
       label: 'Rank',
@@ -189,10 +195,10 @@ function getColumns(rankingMetric: RankableMetric, otherFormName?: string) {
     },
     {
       widthClass: 'w-28',
-      label: 'Product',
+      label: showSCP ? 'SCP' : 'Product',
       value: (row) => (
-        <span title={row.product.value.toString()}>
-          {formatValue(row.product.value, 2)}
+        <span title={showSCP ? undefined : row.product.value.toString()}>
+          {formatProduct(row.product.value, showSCP)}
         </span>
       ),
       priority: rankingMetric === 'product' ? 1 : 3,
@@ -236,9 +242,10 @@ function getColumns(rankingMetric: RankableMetric, otherFormName?: string) {
 }
 
 function useColumns(rankingMetric: RankableMetric, otherFormName?: string) {
+  const { showSCP } = useSettings().settings;
   return useMemo(
-    () => getColumns(rankingMetric, otherFormName),
-    [rankingMetric, otherFormName],
+    () => getColumns(rankingMetric, showSCP, otherFormName),
+    [rankingMetric, showSCP, otherFormName],
   );
 }
 
