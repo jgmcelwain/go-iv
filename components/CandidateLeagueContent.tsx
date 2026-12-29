@@ -2,7 +2,7 @@ import React, { FC } from 'react';
 
 import { useLeague } from '../hooks/useLeague';
 import { useCandidate } from '../hooks/useCandidate';
-import { Provider as LeagueCandidateRankedSpreadsProvider } from '../hooks/useRankedSpreads';
+import { Provider as LeagueCandidateRankedSpreadsProvider } from '../hooks/useRankedSpreads/Provider';
 
 import CandidateLeagueTopSpreadsAtLevelCap from './CandidateLeagueTopSpreadsAtLevelCap';
 import CandidateLeagueRanked from './CandidateLeagueRanked';

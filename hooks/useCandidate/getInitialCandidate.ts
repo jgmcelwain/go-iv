@@ -8,9 +8,19 @@ import { IVFloor, MIN_IV_FLOOR, MAX_IV_FLOOR } from '../../data/ivFloor';
 
 import { tidyNumericInput } from '../../utils/tidyNumericInput';
 
-import { NextRouter } from 'next/router';
-import { Candidate, CachedCandidate } from '.';
 import { RankableMetric, RANKABLE_METRICS } from '../../data/stat';
+
+export type Candidate = {
+  species: PokemonSelection;
+  ivs: { atk: IV; def: IV; sta: IV };
+  floor: IVFloor;
+  rankingMetric: RankableMetric;
+  minimumLevel: number;
+};
+
+export type CachedCandidate = Omit<Candidate, 'species'> & {
+  species: { id: PokemonID };
+};
 
 type DirtyIV = IV | number;
 type DirtyIVFloor = IVFloor | number;
@@ -108,7 +118,7 @@ export function getCandidateOptions(
 }
 
 export function getInitialCandidate(
-  query: NextRouter['query'],
+  query: Record<string, string | string[] | undefined>,
   cachedCandidate: CachedCandidate | null,
 ): Candidate {
   if (query?.candidate) {
@@ -119,9 +129,18 @@ export function getInitialCandidate(
       sta = CANDIDATE_DEFAULTS.sta,
       floor = CANDIDATE_DEFAULTS.floor,
       rankingMetric = CANDIDATE_DEFAULTS.rankingMetric,
+      minimumLevel = CANDIDATE_DEFAULTS.minimumLevel,
     ]: Query = query.candidate as Query;
 
-    return sanitizeCandidate(id, atk, def, sta, floor, rankingMetric);
+    return sanitizeCandidate(
+      id,
+      atk,
+      def,
+      sta,
+      floor,
+      minimumLevel,
+      rankingMetric,
+    );
   } else if (cachedCandidate !== null) {
     return sanitizeCandidate(
       cachedCandidate.species.id,

@@ -25,7 +25,7 @@ const CandidateLeagueRanked: FC = () => {
     <section
       onScroll={trackSidewaysScroll}
       data-scrolled={scrolledSideways || undefined}
-      className='group w-full overflow-x-scroll'
+      className='safe-scroll group w-full overflow-x-scroll'
     >
       <table className='w-full border-separate border-spacing-0 table-fixed'>
         <thead>

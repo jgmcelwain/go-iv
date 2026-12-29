@@ -4,12 +4,13 @@ import { useRankedSpreads } from '../hooks/useRankedSpreads';
 import { useLeague } from '../hooks/useLeague';
 import { useCandidate } from '../hooks/useCandidate';
 
-import { getSCP } from '../utils/formatProduct';
-import { downloadFile } from '../utils/downloadFile';
+import { useDevice } from '../hooks/useDevice';
 import { DownloadIcon } from '@heroicons/react/solid';
+import { getSCP } from '../utils/formatProduct';
 import { xlCount } from '../lib/xlCount';
 
 const CandidateLeagueTopSpreadsAtLevelCapDownload: FC = () => {
+  const { download } = useDevice();
   const { candidate } = useCandidate();
   const { league, inspectedLevelCap, inspectedSpecies } = useLeague();
   const rankedSpreads = useRankedSpreads();
@@ -45,7 +46,7 @@ const CandidateLeagueTopSpreadsAtLevelCapDownload: FC = () => {
       'Rank,Atk IV,Def IV,Sta IV,Level,CP,XL,Attack,Defense,Stamina,Stat Product,Stat Product %,Bulk Product,SCP',
     );
 
-    downloadFile(fileName, 'text/csv', csvContent);
+    download(fileName, 'text/csv', csvContent);
   }
 
   return (

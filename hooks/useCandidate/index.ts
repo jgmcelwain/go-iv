@@ -1,28 +1,14 @@
 import { createContext, useContext } from 'react';
-import { PokemonID, PokemonSelection } from '../../data/pokedex';
-import { IV } from '../../data/iv';
-import { IVFloor } from '../../data/ivFloor';
-import { RankableMetric } from '../../data/stat';
+import type { Candidate } from './getInitialCandidate';
 import { Dispatch } from './candidateReducer';
 
-export { Provider } from './Provider';
 export { CandidateActionTypes } from './candidateReducer';
 export {
   getCandidateOptions,
   getInitialCandidate,
 } from './getInitialCandidate';
 
-export type Candidate = {
-  species: PokemonSelection;
-  ivs: { atk: IV; def: IV; sta: IV };
-  floor: IVFloor;
-  rankingMetric: RankableMetric;
-  minimumLevel: number;
-};
-
-export type CachedCandidate = Omit<Candidate, 'species'> & {
-  species: { id: PokemonID };
-};
+export type { Candidate, CachedCandidate } from './getInitialCandidate';
 
 export const Context = createContext<{
   candidate: Omit<Candidate, 'ivs'>;

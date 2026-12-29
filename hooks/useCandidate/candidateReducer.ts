@@ -1,13 +1,10 @@
-import { Dispatch as ReactDispatch } from 'react';
-
 import { IV } from '../../data/iv';
 import { IVFloor } from '../../data/ivFloor';
 import { StatKey, RankableMetric } from '../../data/stat';
 import { PokemonSelection } from '../../data/pokedex';
 import { ActionMap } from '../../utils/actionMap';
 
-import { Candidate } from '.';
-import { getCandidateOptions } from './getInitialCandidate';
+import { Candidate, getCandidateOptions } from './getInitialCandidate';
 
 export enum CandidateActionTypes {
   Species,
@@ -28,7 +25,7 @@ type PayloadTypes = {
 };
 
 type Action = ActionMap<PayloadTypes>[keyof ActionMap<PayloadTypes>];
-export type Dispatch = ReactDispatch<Action>;
+export type Dispatch = (action: Action) => void;
 
 function applyFloor(state: Candidate): Candidate {
   const { floor } = state;

@@ -6,16 +6,11 @@ import { IVFloor } from '../data/ivFloor';
 import { PokemonIVs } from '../data/pokedex';
 import { STATS, StatKey } from '../data/stat';
 import { useSettings } from '../hooks/useSettings';
+import { parseIVInput } from '../utils/parseIVInput';
 import { tidyNumericInput } from '../utils/tidyNumericInput';
 
 const BUTTON =
   'flex items-center justify-center flex-1 touch-manipulation rounded-md text-blue-600 dark:text-blue-300 [@media(hover:hover)]:enabled:hover:bg-blue-50 dark:[@media(hover:hover)]:enabled:hover:bg-blue-900/50 enabled:active:bg-blue-100 dark:enabled:active:bg-blue-900 disabled:text-gray-300 dark:disabled:text-gray-600 focus-visible-ring ring-offset-gray-50 dark:ring-offset-gray-900';
-
-export function parseIVInput(text: string, floor: IVFloor) {
-  if (text === '' || (text === '1' && floor > 1)) return text;
-  if (!/^\d{1,2}$/.test(text)) return null;
-  return tidyNumericInput<IV>(Number(text), floor, MAX_IV);
-}
 
 function useIVInput(value: IV, floor: IVFloor, onChange: (value: IV) => void) {
   const [partial, setPartial] = useState<string | null>(null);

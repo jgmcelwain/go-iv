@@ -1,10 +1,5 @@
-import {
-  ReactNode,
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-} from 'react';
+import { useState } from 'react';
+import { useMegaLink } from '../hooks/useMegaLink';
 import { Popover } from '@headlessui/react';
 import { useRouter } from 'next/router';
 
@@ -28,33 +23,6 @@ import AppReleaseBanner, {
   useReleaseBanner,
 } from './AppReleaseBanner';
 import MegaEvolutionIcon from './MegaEvolutionIcon';
-
-const MegaLinkContext = createContext<{
-  megaPath: string | null;
-  setMegaPath: (path: string | null) => void;
-}>({ megaPath: null, setMegaPath: () => undefined });
-
-const useMegaLink = () => useContext(MegaLinkContext);
-
-export function useOfferMegaLink(path: string | null) {
-  const { setMegaPath } = useMegaLink();
-  useEffect(() => {
-    setMegaPath(path);
-    return () => setMegaPath(null);
-  }, [path, setMegaPath]);
-}
-
-function useMegaLinkState() {
-  const [megaPath, setMegaPath] = useState<string | null>(null);
-  return { megaPath, setMegaPath };
-}
-
-export function MegaLinkProvider({ children }: { children: ReactNode }) {
-  const link = useMegaLinkState();
-  return (
-    <MegaLinkContext.Provider value={link}>{children}</MegaLinkContext.Provider>
-  );
-}
 
 const pages = [
   {

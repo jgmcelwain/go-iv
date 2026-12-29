@@ -1,9 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import { League } from '../../data/league';
-import { useCollapsedState, useLeagueRankings } from './Provider';
-
-export { Provider } from './Provider';
+import type { useCollapsedState, useLeagueRankings } from './Provider';
 
 export const Context = createContext<
   | (ReturnType<typeof useLeagueRankings> & {

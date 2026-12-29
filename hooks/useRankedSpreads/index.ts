@@ -2,8 +2,6 @@ import { createContext, useContext } from 'react';
 
 import { RankedSpread } from '../../lib/generateRankedSpreads';
 
-export { Provider } from './Provider';
-
 export const Context = createContext<readonly RankedSpread[] | null>(null);
 
 export function useRankedSpreads() {
