@@ -967,7 +967,7 @@ const useLeaving = () => useState<(() => void) | null>(null);
 
 const Sheet: FC<{
   onClose: () => void;
-  initialFocus?: RefObject<HTMLButtonElement>;
+  initialFocus?: RefObject<HTMLButtonElement | null>;
   alignTop?: boolean;
   className: string;
   children: (leaving: (act: () => void) => () => void) => ReactNode;
@@ -1125,7 +1125,7 @@ const SimMenu: FC<{
 };
 
 const DialogButtons: FC<{
-  saveButton?: RefObject<HTMLButtonElement>;
+  saveButton?: RefObject<HTMLButtonElement | null>;
   canSave?: boolean;
   onSave: () => void;
   onRemove?: () => void;
@@ -1248,7 +1248,7 @@ function useDiscoveries(
 ) {
   const meta = useMeta(cp, cup);
   const [query, setQuery] = useState('');
-  const timer = useRef<number>();
+  const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const search = (text: string) => {
     window.clearTimeout(timer.current);
@@ -1670,6 +1670,7 @@ const MinimumDialog: FC<{
             <label className='block'>
               <span className={FIELD_LABEL}>Stat</span>
               <select
+                data-autofocus
                 value={draft.stat}
                 onChange={(evt) => {
                   const stat = evt.target.value as MinimumStat['stat'];

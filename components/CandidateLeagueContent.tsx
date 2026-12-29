@@ -15,6 +15,7 @@ const CandidateLeagueContent: FC = () => {
 
   return (
     <Transition
+      as='div'
       show={collapsed.value === false}
       enter='transition-transform duration-75'
       enterFrom='-translate-y-full'
