@@ -45,9 +45,6 @@ importers:
       '@tailwindcss/custom-forms':
         specifier: ^0.2.1
         version: 0.2.1(tailwindcss@3.3.3)
-      '@types/gtag.js':
-        specifier: ^0.0.4
-        version: 0.0.4
       '@types/node':
         specifier: ^14.14.17
         version: 14.18.62
@@ -308,9 +305,6 @@ packages:
 
   '@types/d3-timer@3.0.0':
     resolution: {integrity: sha512-HNB/9GHqu7Fo8AQiugyJbv6ZxYz58wef0esl4Mv828w1ZKpAshw/uFWVDUcIB9KKFeFKoxS3cHY07FFgtTRZ1g==}
-
-  '@types/gtag.js@0.0.4':
-    resolution: {integrity: sha512-rn4yaEfryXklAtsiai4xHNUgLjGD8AEPQBNSCTa5QrvccFYYBWJQRGwaHiv2U/wdIzcjOuyyBC23YgdQfq5u/Q==}
 
   '@types/json-schema@7.0.13':
     resolution: {integrity: sha512-RbSSoHliUbnXj3ny0CNFOoxrIDV6SUGyStHsvDqosw6CkdPV8TtWGlfecuK4ToyMEAql6pzNxgCFKanovUzlgQ==}
@@ -2380,8 +2374,6 @@ snapshots:
   '@types/d3-time@3.0.0': {}
 
   '@types/d3-timer@3.0.0': {}
-
-  '@types/gtag.js@0.0.4': {}
 
   '@types/json-schema@7.0.13': {}
 
