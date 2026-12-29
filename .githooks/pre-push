@@ -1,0 +1,14 @@
+#!/bin/sh
+# This repo is public. Block pushes whose history contains private app code.
+# Install: cp .githooks/pre-push "$(git rev-parse --git-common-dir)/hooks/"
+# Copied, not core.hooksPath, so worktrees on older branches are covered too.
+while read -r _ sha ref _; do
+  case $sha in *[!0]*) ;; *) continue ;; esac # Deleting a ref sends no code.
+  found=$(git log --full-history --format='%h %s' "$sha" -- \
+    ':(top,glob)**/mobile/**' ':(top,glob)**/scanner/**' \
+    ':(top)*.swift' ':(top)*.kt') || exit 1
+  [ -z "$found" ] && continue
+  echo "Push blocked: $ref contains private mobile or scanner code:" >&2
+  echo "$found" | head -5 >&2
+  exit 1
+done
