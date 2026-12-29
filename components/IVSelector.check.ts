@@ -1,5 +1,5 @@
 import { strictEqual } from 'assert';
-import { parseIVInput } from './IVSelector';
+import { parseIVInput } from '../utils/parseIVInput';
 
 strictEqual(parseIVInput('', 0), '');
 strictEqual(parseIVInput('1', 0), 1);

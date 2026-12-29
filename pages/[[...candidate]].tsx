@@ -1,50 +1,27 @@
-import React, { FC } from 'react';
-
-import { LEAGUES } from '../data/league';
 import { NextPageContext } from 'next';
-
+import { useRouter } from 'next/router';
 import { parseCookies } from 'nookies';
+import type { CachedCandidate } from '../hooks/useCandidate';
+import { Provider } from '../hooks/useCandidate/Provider';
+import { cacheCandidate } from '../hooks/useCandidate/cacheCandidate';
+import Checker from '../components/Checker';
 
-import {
-  CachedCandidate,
-  Provider as CandidateContextProvider,
-} from '../hooks/useCandidate';
-import { useSettings } from '../hooks/useSettings';
-
-import CandidateLeague from '../components/CandidateLeague';
-import CandidateBuilder from '../components/CandidateBuilder';
-
-const CandidatePage: FC<{ cachedCandidate: CachedCandidate | null }> = ({
+export default function CandidatePage({
   cachedCandidate,
-}) => {
-  const { settings } = useSettings();
-
+}: {
+  cachedCandidate: CachedCandidate | null;
+}) {
+  const { query } = useRouter();
   return (
-    <CandidateContextProvider cachedCandidate={cachedCandidate}>
-      <CandidateBuilder />
-
-      <section
-        className={`grid items-start w-full mb-4 sm:mb-8 sm:gap-8 ${
-          settings.mobileLayout === 'grid'
-            ? 'grid-cols-2 gap-2'
-            : 'grid-cols-1 gap-4'
-        } ${settings.layout === 'grid' ? 'lg:grid-cols-2' : 'lg:grid-cols-1'}`}
-      >
-        {LEAGUES.filter((league) => settings.leagues[league.key] === true)
-          .sort(
-            (a, b) =>
-              settings.leagueOrder.indexOf(a.key) -
-              settings.leagueOrder.indexOf(b.key),
-          )
-          .map((league) => (
-            <CandidateLeague key={league.key} league={league} />
-          ))}
-      </section>
-    </CandidateContextProvider>
+    <Provider
+      cachedCandidate={cachedCandidate}
+      query={query}
+      save={cacheCandidate}
+    >
+      <Checker />
+    </Provider>
   );
-};
-
-export default CandidatePage;
+}
 
 export const getServerSideProps = async (
   ctx: NextPageContext,

@@ -355,7 +355,7 @@ function SpreadsTable({
         if (showAll) onScroll(evt);
       }}
       data-scrolled={scrolledSideways || undefined}
-      className={`group w-full overflow-x-scroll${
+      className={`safe-scroll group w-full overflow-x-scroll${
         showAll ? ` overflow-y-auto ${rowSize.scrollBox}` : ''
       }`}
     >
@@ -467,7 +467,7 @@ const CandidateLeagueTopSpreadsAtLevelCap: FC<{
         species={species}
       />
 
-      <footer className='flex items-center justify-center w-full py-2 bg-white border-t border-gray-200'>
+      <footer className='safe-content flex items-center justify-center w-full py-2 bg-white border-t border-gray-200'>
         <CandidateLeagueTopSpreadsAtLevelCapDownload />
       </footer>
     </>

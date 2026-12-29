@@ -2,30 +2,7 @@ import { NextPageContext } from 'next';
 
 import { parseCookies } from 'nookies';
 
-import { Settings } from '.';
-
-const defaultSettings: Settings = {
-  leagues: { great: true, ultra: true, master: true, little: false },
-  leagueOrder: ['great', 'ultra', 'master', 'little'],
-  level51: 'smart',
-  outputData: {
-    level: true,
-    rank: true,
-    cp: true,
-    xlCandy: true,
-    stats: true,
-    statProduct: true,
-    bulkProduct: true,
-    percent: true,
-  },
-  showSCP: false,
-  showSpeculative: false,
-  allowImpossibleFloors: true,
-  useLegacyIVDropdowns: false,
-  invertIVDropdown: false,
-  layout: 'grid',
-  mobileLayout: 'list',
-};
+import { defaultSettings, Settings } from './defaults';
 
 export function getInitialSettings(ctx: NextPageContext): Settings {
   try {

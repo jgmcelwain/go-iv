@@ -18,7 +18,7 @@ import CandidateBuilderIVs from './CandidateBuilderIVs';
 import CandidateBuilderIVFloor from './CandidateBuilderIVFloor';
 import CandidateBuilderMinimumLevel from './CandidateBuilderMinimumLevel';
 import CandidateBuilderRankingMetric from './CandidateBuilderRankingMetric';
-import { useOfferMegaLink } from './AppHeader';
+import { useOfferMegaLink } from '../hooks/useMegaLink';
 
 function CandidateMegaLink() {
   const { candidate } = useCandidate();
@@ -95,7 +95,7 @@ const CandidateBuilder: FC = () => {
       <CandidateMegaLink />
       <CandidateBuilderStickyHeader />
 
-      <section className='flex flex-wrap items-start w-full px-4 sm:px-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-6 md:mb-4'>
+      <section className='safe-controls flex flex-wrap items-start w-full px-4 sm:px-0 md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:gap-x-6 md:mb-4'>
         <CandidateBuilderSpecies />
         <div className='contents md:flex md:col-start-2 md:row-start-1'>
           <CandidateBuilderIVs />

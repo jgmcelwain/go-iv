@@ -22,24 +22,21 @@ export const OUTPUT_DATA: OutputField[] = [
   {
     key: 'statProduct',
     name: 'Stat Product',
-    description:
-      'Standard metric used to rank spreads - calculated by multiplying the generated Attack, Defense and Stamina values together.',
+    description: 'Attack × Defense × Stamina.',
   },
   {
     key: 'bulkProduct',
     name: 'Bulk Product',
-    description:
-      'Alternative metric to rank spreads - calculated by multiplying the generated Defense and Stamina values together.',
+    description: 'Defense × Stamina.',
   },
   {
     key: 'stats',
     name: 'Stats',
-    description: 'Attack, Defense and Stamina, as calculated in-game.',
+    description: 'Attack, Defense and Stamina.',
   },
   {
     key: 'percent',
     name: '% of Rank 1',
-    description:
-      'Display a percentage under each Stat and the Stat Product comparing the value to that of the Rank 1 spread.',
+    description: 'Shown under each stat and the stat product.',
   },
 ];

@@ -6,16 +6,15 @@ import { parseCookies } from 'nookies';
 import { PokemonID } from './../data/pokedex';
 import { RELEASE_BANNER_VERSION_HIDDEN_COOKIE } from '../data/constants';
 
-import {
-  Provider as SettingsProvider,
-  Settings as SettingsType,
-  getInitialSettings,
-} from '../hooks/useSettings';
+import { Settings as SettingsType } from '../hooks/useSettings';
+import { Provider as SettingsProvider } from '../hooks/useSettings/Provider';
+import { getInitialSettings } from '../hooks/useSettings/getInitialSettings';
 import { SpeculativePokemonProvider } from '../hooks/useSpeculativePokemon';
 
 import { Analytics } from '@vercel/analytics/react';
 import Head from 'next/head';
-import AppHeader, { MegaLinkProvider } from '../components/AppHeader';
+import AppHeader from '../components/AppHeader';
+import { MegaLinkProvider } from '../hooks/useMegaLink';
 import type { ReleaseBanner } from '../components/AppReleaseBanner';
 import AppFooter from '../components/AppFooter';
 

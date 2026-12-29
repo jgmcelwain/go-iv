@@ -1,8 +1,9 @@
+import { useDevice } from '../hooks/useDevice';
 import { FC } from 'react';
 import { Pokemon } from '../data/pokedex';
-import Image from 'next/image';
 
 const SpeciesTypeIcons: FC<{ types: Pokemon['types'] }> = ({ types }) => {
+  const { typeIcon } = useDevice();
   return (
     <div className='flex -space-x-1 relative z-0' aria-hidden>
       {types.map((type, typeIndex) => (
@@ -13,13 +14,7 @@ const SpeciesTypeIcons: FC<{ types: Pokemon['types'] }> = ({ types }) => {
             typeIndex === 0 ? 'z-10' : 'z-0'
           }`}
         >
-          <Image
-            src={`/types/${type}.svg`}
-            alt={type}
-            width={20}
-            height={20}
-            className='h-full w-full'
-          />
+          <img src={typeIcon(type)} alt={type} className='h-full w-full' />
         </div>
       ))}
     </div>

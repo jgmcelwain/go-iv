@@ -1,21 +1,60 @@
-import React, { FC, useReducer, useEffect, useMemo, ReactNode } from 'react';
+import React, {
+  useEffectEvent,
+  useReducer,
+  useEffect,
+  useMemo,
+  ReactNode,
+} from 'react';
 
 import { CachedCandidate, Candidate, Context, IVContext } from '.';
 
-import { useRouter } from 'next/router';
-import { candidateReducer } from './candidateReducer';
-import { cacheCandidate } from './cacheCandidate';
+import { candidateReducer, type Dispatch } from './candidateReducer';
 import { getInitialCandidate } from './getInitialCandidate';
 
-function useCandidateState(cachedCandidate: CachedCandidate | null) {
-  const router = useRouter();
-  const [candidate, dispatch] = useReducer(
-    candidateReducer,
-    router.query,
-    (query) => getInitialCandidate(query, cachedCandidate),
+type Props = {
+  cachedCandidate: CachedCandidate | null;
+  query?: Parameters<typeof getInitialCandidate>[0];
+  saveDelay?: number;
+  save: (candidate: Candidate) => void;
+  children: ReactNode;
+};
+
+export function Provider({
+  cachedCandidate,
+  query = {},
+  save,
+  saveDelay = 500,
+  children,
+}: Props) {
+  const [candidate, dispatch] = useReducer(candidateReducer, query, (query) =>
+    getInitialCandidate(query, cachedCandidate),
   );
 
-  useSyncCandidateToCache(candidate);
+  const persist = useEffectEvent(save);
+  useEffect(() => {
+    if (!saveDelay) {
+      persist(candidate);
+      return;
+    }
+    const timeout = setTimeout(() => persist(candidate), saveDelay);
+    return () => clearTimeout(timeout);
+  }, [candidate, saveDelay]);
+  return (
+    <CandidateValues candidate={candidate} dispatch={dispatch}>
+      {children}
+    </CandidateValues>
+  );
+}
+
+export function CandidateValues({
+  candidate,
+  dispatch,
+  children,
+}: {
+  candidate: Candidate;
+  dispatch: Dispatch;
+  children: ReactNode;
+}) {
   const { species, floor, rankingMetric, minimumLevel, ivs } = candidate;
   const setup = useMemo(
     () => ({
@@ -25,29 +64,9 @@ function useCandidateState(cachedCandidate: CachedCandidate | null) {
     [species, floor, rankingMetric, minimumLevel, dispatch],
   );
 
-  return { setup, ivs };
-}
-
-// waits for typing to settle so partial search matches aren't saved or
-// reported to analytics
-const CACHE_DELAY_MS = 500;
-
-function useSyncCandidateToCache(candidate: Candidate) {
-  useEffect(() => {
-    const timeout = setTimeout(() => cacheCandidate(candidate), CACHE_DELAY_MS);
-    return () => clearTimeout(timeout);
-  }, [candidate]);
-}
-
-export const Provider: FC<{
-  cachedCandidate: CachedCandidate | null;
-  children: ReactNode;
-}> = ({ cachedCandidate, children }) => {
-  const { setup, ivs } = useCandidateState(cachedCandidate);
-
   return (
     <Context.Provider value={setup}>
       <IVContext.Provider value={ivs}>{children}</IVContext.Provider>
     </Context.Provider>
   );
-};
+}
