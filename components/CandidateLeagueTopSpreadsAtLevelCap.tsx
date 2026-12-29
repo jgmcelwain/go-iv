@@ -1,4 +1,4 @@
-import React, { FC, ReactChild, UIEvent, memo, useMemo, useState } from 'react';
+import React, { FC, ReactNode, UIEvent, memo, useMemo, useState } from 'react';
 import { findSpread, RankedSpread } from '../lib/generateRankedSpreads';
 import { useCandidate, useCandidateIVs } from '../hooks/useCandidate';
 import { RankableMetric } from '../data/stat';
@@ -127,8 +127,8 @@ function useVisibleRows(rowCount: number, fallbackRowHeight: number) {
 type Row = RankedSpread;
 type Column = {
   label: string;
-  value: (row: Row) => ReactChild;
-  otherFormValue?: (row: Row) => ReactChild;
+  value: (row: Row) => ReactNode;
+  otherFormValue?: (row: Row) => ReactNode;
   sameForEveryForm?: true;
   priority: number;
   widthClass?: string;
