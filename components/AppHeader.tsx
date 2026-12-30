@@ -101,9 +101,7 @@ function hasTappedTestFlight() {
 
 const subscribe = () => () => undefined;
 
-function useTestFlight(configUrl?: string) {
-  // Edge Config can't be read in the browser, so later navigations lose the URL.
-  const [url] = useState(configUrl);
+function useTestFlight() {
   // The server can't detect Safari on iPad, so the icon appears after hydration.
   const mobileSafari = useSyncExternalStore(
     subscribe,
@@ -127,7 +125,7 @@ function useTestFlight(configUrl?: string) {
   }
 
   return {
-    url: mobileSafari ? url : undefined,
+    mobileSafari,
     unread: !tappedBefore && !tapped,
     markTapped,
   };
@@ -135,13 +133,12 @@ function useTestFlight(configUrl?: string) {
 
 function TestFlightPopover({ testFlightUrl }: { testFlightUrl?: string }) {
   const menuFocus = useMenuFocus();
-  const { url, unread, markTapped } = useTestFlight(testFlightUrl);
-  const { pathname } = useRouter();
+  const { mobileSafari, unread, markTapped } = useTestFlight();
 
-  if (!url) return null;
+  if (!testFlightUrl || !mobileSafari) return null;
 
   return (
-    <Popover key={pathname}>
+    <Popover>
       <Popover.Button
         aria-label='Try Riffle, the GOIV.app companion for iOS'
         onClick={markTapped}
@@ -184,7 +181,7 @@ function TestFlightPopover({ testFlightUrl }: { testFlightUrl?: string }) {
           </div>
         </div>
         <a
-          href={url}
+          href={testFlightUrl}
           className='mt-2 flex h-11 items-center justify-center rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 focus-visible-ring dark:ring-offset-gray-800'
         >
           Join on TestFlight
@@ -345,7 +342,7 @@ export default function AppHeader({
             </h1>
           </>
         )}
-        <TestFlightPopover testFlightUrl={testFlightUrl} />
+        {home && <TestFlightPopover testFlightUrl={testFlightUrl} />}
         <Navigation releaseBanner={releaseBanner} />
       </div>
     </header>
