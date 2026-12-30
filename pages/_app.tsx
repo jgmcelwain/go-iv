@@ -27,12 +27,20 @@ const titleFont = Poppins({ weight: '600', subsets: ['latin'] });
 type InitialProps = {
   settings: SettingsType;
   releaseBanner: ReleaseBanner;
+  testFlightUrl?: string;
   speculativePokemon: PokemonID[];
 };
 
 const App: FC<AppProps & InitialProps> & {
   getInitialProps: (arg0: AppContext) => Promise<InitialProps>;
-} = ({ Component, pageProps, settings, releaseBanner, speculativePokemon }) => {
+} = ({
+  Component,
+  pageProps,
+  settings,
+  releaseBanner,
+  testFlightUrl,
+  speculativePokemon,
+}) => {
   return (
     <React.StrictMode>
       <style jsx global>{`
@@ -73,7 +81,10 @@ const App: FC<AppProps & InitialProps> & {
             </Head>
 
             <MegaLinkProvider>
-              <AppHeader releaseBanner={releaseBanner} />
+              <AppHeader
+                releaseBanner={releaseBanner}
+                testFlightUrl={testFlightUrl}
+              />
 
               <section className='flex flex-col items-start justify-start flex-auto w-full min-h-screen px-0 mt-2 mx-auto max-w-8xl sm:px-4 md:px-8'>
                 <main className='flex-grow w-full'>
@@ -96,6 +107,8 @@ export default App;
 
 App.getInitialProps = async (appContext: AppContext): Promise<InitialProps> => {
   const settings = getInitialSettings(appContext?.ctx);
+  // Set `testflight_url` in Edge Config. Without it, the app icon is hidden.
+  let testFlightUrl: string | undefined;
 
   try {
     const config = await getAll<{
@@ -103,13 +116,16 @@ App.getInitialProps = async (appContext: AppContext): Promise<InitialProps> => {
       release_banner_version?: string;
       release_banner_content?: string;
       release_banner_link?: string;
+      testflight_url?: string;
     }>([
       'speculative_ids',
       'release_banner_version',
       'release_banner_content',
       'release_banner_link',
+      'testflight_url',
     ]);
 
+    testFlightUrl = config.testflight_url;
     const speculativePokemon = config.speculative_ids ?? [];
 
     const releaseBannerVersion = Number(config.release_banner_version);
@@ -138,6 +154,7 @@ App.getInitialProps = async (appContext: AppContext): Promise<InitialProps> => {
         content: releaseBannerContent,
         link: config.release_banner_link,
       },
+      testFlightUrl,
       speculativePokemon,
     };
   } catch (err) {
@@ -148,6 +165,7 @@ App.getInitialProps = async (appContext: AppContext): Promise<InitialProps> => {
         shown: false,
         content: '',
       },
+      testFlightUrl,
       speculativePokemon: [],
     };
   }
