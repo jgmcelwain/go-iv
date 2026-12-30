@@ -55,7 +55,6 @@ const pages = [
   },
 ];
 
-const testFlightUrl = 'https://testflight.apple.com/join/enXd2Kts';
 const testFlightTappedKey = 'testFlightTapped';
 
 // Other iOS browsers add their own token to Safari's user agent. iPads report
@@ -102,7 +101,9 @@ function hasTappedTestFlight() {
 
 const subscribe = () => () => undefined;
 
-function useTestFlight() {
+function useTestFlight(configUrl?: string) {
+  // Edge Config can't be read in the browser, so later navigations lose the URL.
+  const [url] = useState(configUrl);
   // The server can't detect Safari on iPad, so the icon appears after hydration.
   const mobileSafari = useSyncExternalStore(
     subscribe,
@@ -126,18 +127,18 @@ function useTestFlight() {
   }
 
   return {
-    shown: mobileSafari,
+    url: mobileSafari ? url : undefined,
     unread: !tappedBefore && !tapped,
     markTapped,
   };
 }
 
-function TestFlightPopover() {
+function TestFlightPopover({ testFlightUrl }: { testFlightUrl?: string }) {
   const menuFocus = useMenuFocus();
-  const { shown, unread, markTapped } = useTestFlight();
+  const { url, unread, markTapped } = useTestFlight(testFlightUrl);
   const { pathname } = useRouter();
 
-  if (!shown) return null;
+  if (!url) return null;
 
   return (
     <Popover key={pathname}>
@@ -183,7 +184,7 @@ function TestFlightPopover() {
           </div>
         </div>
         <a
-          href={testFlightUrl}
+          href={url}
           className='mt-2 flex h-11 items-center justify-center rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 focus-visible-ring dark:ring-offset-gray-800'
         >
           Join on TestFlight
@@ -196,9 +197,9 @@ function TestFlightPopover() {
   );
 }
 
-type HeaderProps = { releaseBanner: ReleaseBanner };
+type HeaderProps = { releaseBanner: ReleaseBanner; testFlightUrl?: string };
 
-function Navigation({ releaseBanner }: HeaderProps) {
+function Navigation({ releaseBanner }: Pick<HeaderProps, 'releaseBanner'>) {
   const menuFocus = useMenuFocus();
   const { unread, dismiss } = useReleaseBanner(releaseBanner);
   const { asPath, pathname } = useRouter();
@@ -294,7 +295,10 @@ function Navigation({ releaseBanner }: HeaderProps) {
   );
 }
 
-export default function AppHeader({ releaseBanner }: HeaderProps) {
+export default function AppHeader({
+  releaseBanner,
+  testFlightUrl,
+}: HeaderProps) {
   const { pathname } = useRouter();
   const current = pages.find((page) => page.route === pathname);
   const ivGuess = pathname === '/iv-guess';
@@ -341,7 +345,7 @@ export default function AppHeader({ releaseBanner }: HeaderProps) {
             </h1>
           </>
         )}
-        <TestFlightPopover />
+        <TestFlightPopover testFlightUrl={testFlightUrl} />
         <Navigation releaseBanner={releaseBanner} />
       </div>
     </header>
